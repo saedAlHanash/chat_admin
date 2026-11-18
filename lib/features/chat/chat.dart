@@ -41,6 +41,8 @@ class ChatPage extends StatefulWidget {
 
 class _ChatPageState extends State<ChatPage> {
   late final MyRoomObject myRoomObject;
+  late final MessagesCubit _messagesCubit;
+  late final int _messagesSessionId;
 
   bool get isGroup => widget.room.isGroup;
 
@@ -53,8 +55,15 @@ class _ChatPageState extends State<ChatPage> {
       fcmToken: otherFcm,
     );
 
-    context.read<MessagesCubit>().getChatRoomMessage(widget.room);
+    _messagesCubit = context.read<MessagesCubit>();
+    _messagesSessionId = _messagesCubit.getChatRoomMessage(widget.room);
     super.initState();
+  }
+
+  @override
+  void dispose() {
+    _messagesCubit.cancelStream(sessionId: _messagesSessionId);
+    super.dispose();
   }
 
   bool _isAttachmentUploading = false;

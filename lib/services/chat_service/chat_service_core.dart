@@ -57,6 +57,9 @@ class ChatServiceCore {
 
   static Future<bool> latestSeenRoom(types.Room? room) async {
     if (room == null) return false;
+    final currentUserId = FirebaseChatCore.instance.currentUserId;
+    if (!room.users.any((u) => u.id == currentUserId)) return false;
+    if (room.isRead) return true;
     try {
       await FirebaseChatCore.instance.latestSeenRoom(room);
       return true;

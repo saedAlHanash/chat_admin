@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:chat_lib/chat_lib.dart';
 import 'package:chat_lib/chat_lib.dart' as types;
+import 'package:collection/collection.dart';
 import 'package:fitness_admin_chat/core/api_manager/api_service.dart';
 import 'package:fitness_admin_chat/core/error/error_manager.dart';
 import 'package:m_cubit/m_cubit.dart';
@@ -59,6 +60,10 @@ class GroupSessionRoomsCubit extends MCubit<GroupSessionRoomsInitial> {
     filtered.sort((a, b) => (b.updatedAt ?? 0).compareTo(a.updatedAt ?? 0));
 
     emit(state.copyWith(result: filtered, statuses: CubitStatuses.done));
+  }
+
+  types.Room? findRoomById(String roomId) {
+    return _rawRooms.firstWhereOrNull((e) => e.id == roomId);
   }
 
   void updateRoom(types.Room room) {

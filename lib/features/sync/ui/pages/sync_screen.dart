@@ -6,7 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 
 class SyncScreenPage extends StatefulWidget {
-  const SyncScreenPage({super.key});
+  const SyncScreenPage({super.key, this.force = false});
+
+  final bool force;
 
   @override
   State<SyncScreenPage> createState() => _SyncScreenPageState();
@@ -25,7 +27,7 @@ class _SyncScreenPageState extends State<SyncScreenPage> {
   Future<void> _startSync() async {
     try {
       await FirebaseChatCore.instance.syncSeedData(
-        force: true,
+        force: widget.force,
         onProgress: (step, progress) {
           if (mounted) {
             setState(() {

@@ -1,4 +1,4 @@
-import 'dart:io';
+﻿import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -135,9 +135,16 @@ class MyHttpOverrides extends HttpOverrides {
 class Note {
   static Future initialize() async {
     flutterLocalNotificationsPlugin = FlutterLocalNotificationsPlugin();
-    var androidInitialize = const AndroidInitializationSettings('mipmap/ic_launcher');
-    var iOSInitialize = const DarwinInitializationSettings();
-    var initializationsSettings = InitializationSettings(android: androidInitialize, iOS: iOSInitialize);
+    const androidInitialize = AndroidInitializationSettings('mipmap/ic_launcher');
+    const iOSInitialize = DarwinInitializationSettings(
+      requestAlertPermission: true,
+      requestBadgePermission: true,
+      requestSoundPermission: true,
+    );
+    const initializationsSettings = InitializationSettings(
+      android: androidInitialize,
+      iOS: iOSInitialize,
+    );
     await flutterLocalNotificationsPlugin!.initialize(settings: initializationsSettings);
   }
 
@@ -147,22 +154,24 @@ class Note {
     required String body,
     var payload,
   }) async {
-    // var vibrationPattern = Int64List(2);
-    // vibrationPattern[0] = 1000;
-    // vibrationPattern[1] = 1000;
-
     const androidPlatformChannelSpecifics = AndroidNotificationDetails(
       'Fitness',
       'Fitness Storm',
       playSound: true,
       styleInformation: BigTextStyleInformation(''),
-      importance: Importance.defaultImportance,
+      importance: Importance.max,
       priority: Priority.high,
     );
 
-    var not = const NotificationDetails(
+    const iOSDetails = DarwinNotificationDetails(
+      presentAlert: true,
+      presentBadge: true,
+      presentSound: true,
+    );
+
+    const not = NotificationDetails(
       android: androidPlatformChannelSpecifics,
-      iOS: DarwinNotificationDetails(),
+      iOS: iOSDetails,
     );
 
     await flutterLocalNotificationsPlugin?.show(

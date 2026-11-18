@@ -24,7 +24,8 @@ class AppRoutes {
       //endregion
 
       case RouteName.sync:
-        return MaterialPageRoute(builder: (_) => const SyncScreenPage());
+        final force = settings.arguments is bool ? settings.arguments as bool : false;
+        return MaterialPageRoute(builder: (_) => SyncScreenPage(force: force));
 
       case RouteName.chat:
         //region

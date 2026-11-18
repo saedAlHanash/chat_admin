@@ -105,17 +105,42 @@ class HomeScreenState extends State<HomeScreen> {
     return BlocListener<OpenRoomCubit, OpenRoomInitial>(
       listenWhen: (p, c) => c.done,
       listener: (context, state) async {
-        await context.read<MessagesCubit>().state.stream?.cancel();
+        final openedRoom = state.result;
+        if (openedRoom == null) return;
+
+        await context.read<MessagesCubit>().cancelStream();
         if (!context.mounted) return;
-        Navigator.pushNamed(context, RouteName.chat, arguments: state.result).then((value) async {
-          if (state.result != null) {
-            final updatedRoom = await FirebaseChatCore.instance.latestSeenRoom(state.result!);
-            if (context.mounted) {
-              if (updatedRoom.isGroup) {
-                context.read<GroupSessionRoomsCubit>().updateRoom(updatedRoom);
-              } else {
-                context.read<RoomsCubit>().updateRoom(updatedRoom);
-              }
+
+        Navigator.pushNamed(context, RouteName.chat, arguments: openedRoom).then((value) async {
+          final latestRoom = openedRoom.isGroup
+              ? (context.mounted
+                  ? context.read<GroupSessionRoomsCubit>().findRoomById(openedRoom.id) ?? openedRoom
+                  : openedRoom)
+              : (context.mounted
+                  ? context.read<RoomsCubit>().findRoomById(openedRoom.id) ?? openedRoom
+                  : openedRoom);
+
+          final currentUserId = FirebaseChatCore.instance.currentUserId;
+          final isMember = latestRoom.users.any((u) => u.id == currentUserId);
+          if (!isMember) return;
+
+          final messagesState = context.mounted ? context.read<MessagesCubit>().state : null;
+          final newestMessage = (messagesState?.request is Room &&
+                  (messagesState!.request as Room).id == latestRoom.id)
+              ? messagesState.result.firstOrNull
+              : null;
+          final hasNewerIncomingMessage = newestMessage != null &&
+              newestMessage.author.id != currentUserId &&
+              (newestMessage.createdAt ?? 0) > latestRoom.latestSeen;
+
+          if (!latestRoom.isNotRead && !hasNewerIncomingMessage) return;
+
+          final updatedRoom = await FirebaseChatCore.instance.latestSeenRoom(latestRoom);
+          if (context.mounted) {
+            if (updatedRoom.isGroup) {
+              context.read<GroupSessionRoomsCubit>().updateRoom(updatedRoom);
+            } else {
+              context.read<RoomsCubit>().updateRoom(updatedRoom);
             }
           }
         });

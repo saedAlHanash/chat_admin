@@ -16,6 +16,9 @@ class RoomsCubit extends MCubit<RoomsInitial> {
   String get nameCache => 'all_rooms_admin';
 
   List<types.Room> _rawRooms = [];
+  bool _hasLoadedRooms = false;
+
+  bool get hasLoadedRooms => _hasLoadedRooms;
 
   Future<void> getChatRooms() async {
     emit(state.copyWith(statuses: CubitStatuses.loading));
@@ -36,6 +39,7 @@ class RoomsCubit extends MCubit<RoomsInitial> {
 
     final stream = roomsStream.listen(
       (listRooms) async {
+        _hasLoadedRooms = true;
         _rawRooms = List<types.Room>.from(listRooms);
         await processAndEmitRooms();
       },
@@ -88,6 +92,21 @@ class RoomsCubit extends MCubit<RoomsInitial> {
     if (state.filterType == filterType) return;
     emit(state.copyWith(filterType: filterType));
     processAndEmitRooms();
+  }
+
+  types.Room? findRoomById(String roomId) {
+    return _rawRooms.firstWhereOrNull((e) => e.id == roomId);
+  }
+
+  types.Room? findDirectRoomWithUser(String otherUserId, {String? currentUserId}) {
+    final myId = currentUserId ?? FirebaseChatCore.instance.currentUserId;
+    return _rawRooms.firstWhereOrNull(
+      (room) =>
+          room.isDirect &&
+          !room.isDeleted &&
+          room.users.any((u) => u.id == myId) &&
+          room.users.any((u) => u.id == otherUserId),
+    );
   }
 
   void updateRoom(types.Room room) {
