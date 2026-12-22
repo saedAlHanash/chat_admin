@@ -3,7 +3,7 @@ import 'package:fitness_admin_chat/core/strings/app_color_manager.dart';
 import 'package:fitness_admin_chat/core/util/shared_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:image_multi_type/image_multi_type.dart';
+import 'package:image_multi_type/image_multi_type_pakage.dart';
 
 class MyTextFormWidget extends StatefulWidget {
   const MyTextFormWidget({

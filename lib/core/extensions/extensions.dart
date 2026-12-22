@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_chat_types/flutter_chat_types.dart' as types;
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:http/http.dart' as http;
-import 'package:image_multi_type/image_multi_type.dart';
+import 'package:image_multi_type/image_multi_type_pakage.dart';
 import 'package:intl/intl.dart';
 import 'package:m_cubit/m_cubit.dart';
 

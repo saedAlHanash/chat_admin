@@ -4,7 +4,7 @@ import 'package:fitness_admin_chat/core/strings/app_color_manager.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:image_multi_type/image_multi_type.dart';
+import 'package:image_multi_type/image_multi_type_pakage.dart';
 
 import '../../generated/assets.dart';
 import '../../main.dart';

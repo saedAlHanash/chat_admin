@@ -15,13 +15,15 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_chat_types/flutter_chat_types.dart' as types;
 import 'package:flutter_chat_ui/flutter_chat_ui.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:image_multi_type/image_multi_type.dart';
+import 'package:image_multi_type/image_multi_type_pakage.dart';
+
 import 'package:image_picker/image_picker.dart';
 import 'package:mime/mime.dart';
 import 'package:open_filex/open_filex.dart';
 
 import '../../core/helper/launcher_helper.dart';
 import '../../core/strings/app_color_manager.dart';
+import 'ui/widgets/whatsapp_voice_message_widget.dart';
 import '../../core/util/my_style.dart';
 import '../../core/util/snack_bar_message.dart';
 import '../../core/widgets/app_bar/app_bar_widget.dart';
@@ -696,7 +698,15 @@ class _ChatPageState extends State<ChatPage> {
               ),
             ),
             audioMessageBuilder: (p0, {required messageWidth}) {
-              return AudioMessageBuilder(audioUrl: p0.uri);
+              final currentUserId = isSpectator
+                  ? (widget.room.users.firstOrNull?.id ?? '0')
+                  : '0';
+              return WhatsappVoiceMessageWidget(
+                audioUrl: p0.uri,
+                userAvatar: p0.author.imageUrl,
+                isSender: p0.author.id == currentUserId,
+                initialDuration: p0.duration,
+              );
             },
             emptyState: Center(
               child: Column(

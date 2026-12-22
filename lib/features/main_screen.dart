@@ -11,7 +11,7 @@ import 'package:fitness_admin_chat/router/app_router.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:image_multi_type/image_multi_type.dart';
+import 'package:image_multi_type/image_multi_type_pakage.dart';
 
 import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
