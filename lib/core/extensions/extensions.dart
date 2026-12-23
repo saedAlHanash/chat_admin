@@ -292,7 +292,7 @@ extension MessageH on types.Message {
       message = 'ملف';
       icon = Icons.file_copy;
     } else if (this is types.PartialAudio || this is types.AudioMessage) {
-      message = 'Voice Message';
+      message = 'رسالة صوتية';
       icon = Icons.mic;
     } else if (this is types.ImageMessage) {
       message = 'صورة';
@@ -306,15 +306,15 @@ extension MessageH on types.Message {
       text: message,
       matchParent: true,
       maxLines: 1,
-      size: 14.0.sp,
+      size: 12.0.sp,
       color: isRead ? Colors.grey : AppColorManager.mainColor,
       //fontFamily: isRead ? null : FontManager.cairoBold.name,
-      drawablePadding: 7.0.w,
+      drawablePadding: 3.0.w,
       drawableStart: ImageMultiType(
         color: isRead ? Colors.grey : AppColorManager.threadColor,
         url: icon,
-        height: 17.0.r,
-        width: 17.0.r,
+        height: 12.0.r,
+        width: 12.0.r,
       ),
     );
   }

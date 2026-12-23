@@ -56,10 +56,14 @@ class UsersCubit extends MCubit<UsersInitial> {
     filtered.sort((a, b) => (b.createdAt ?? 0).compareTo(a.createdAt ?? 0));
 
     if (state.search.isNotEmpty) {
+      final q = state.search.trim().toLowerCase();
       filtered = filtered
           .where((user) =>
-              (user.firstName ?? '').toLowerCase().contains(state.search.toLowerCase()) ||
-              (user.lastName ?? '').toLowerCase().contains(state.search.toLowerCase()))
+              (user.firstName ?? '').toLowerCase().contains(q) ||
+              (user.lastName ?? '').toLowerCase().contains(q) ||
+              user.name.toLowerCase().contains(q) ||
+              user.email.toLowerCase().contains(q) ||
+              user.id.toLowerCase().contains(q))
           .toList();
     }
 

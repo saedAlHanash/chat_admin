@@ -5,6 +5,7 @@ import 'package:chat_lib/chat_lib.dart' as types;
 import 'package:collection/collection.dart';
 import 'package:fitness_admin_chat/core/api_manager/api_service.dart';
 import 'package:fitness_admin_chat/core/error/error_manager.dart';
+import 'package:fitness_admin_chat/services/files_service/upload_imagekit.dart';
 import 'package:m_cubit/m_cubit.dart';
 
 part 'group_session_rooms_state.dart';
@@ -51,10 +52,21 @@ class GroupSessionRoomsCubit extends MCubit<GroupSessionRoomsInitial> {
     filtered.removeWhere((e) => e.isDeleted);
 
     if (state.search.isNotEmpty) {
-      filtered.removeWhere(
-        (room) => !(room.name?.toLowerCase().contains(state.search.toLowerCase()) ?? false) &&
-            !(room.usersName.toLowerCase().contains(state.search.toLowerCase())),
-      );
+      final q = state.search.trim().toLowerCase();
+      filtered.removeWhere((room) {
+        final matchName = room.name?.toLowerCase().contains(q) ?? false;
+        final matchId = room.id.toLowerCase().contains(q);
+        final matchUsers = room.usersName.toLowerCase().contains(q) ||
+            room.users.any(
+              (u) =>
+                  u.email.toLowerCase().contains(q) ||
+                  u.id.toLowerCase().contains(q),
+            );
+        final lastMsg = room.lastMessages?.firstOrNull;
+        final matchLastMessage = lastMsg is types.TextMessage &&
+            lastMsg.text.toLowerCase().contains(q);
+        return !(matchName || matchId || matchUsers || matchLastMessage);
+      });
     }
 
     filtered.sort((a, b) => (b.updatedAt ?? 0).compareTo(a.updatedAt ?? 0));
@@ -93,6 +105,33 @@ class GroupSessionRoomsCubit extends MCubit<GroupSessionRoomsInitial> {
       await FirebaseChatCore.instance.removeMemberFromGroupSession(roomId, userId);
     } catch (e) {
       loggerObject.e('removeMember error: $roomId, $userId - $e');
+    }
+  }
+
+  /// Admin Action: Upload a new group avatar to ImageKit and update Firestore
+  Future<String?> updateGroupImage(types.Room room, String filePath) async {
+    try {
+      final url = await ImageKitUploader().uploadFile(
+        filePath,
+        mimeType: 'image/jpeg',
+        customArgs: {
+          'folder': '/fitness/groups/',
+          'tags': 'group_avatar',
+        },
+      );
+      if (url.isEmpty) return null;
+
+      final collection = FirebaseChatCore.instance.config.groupSessionRoomsCollection;
+      await FirebaseFirestore.instance.collection(collection).doc(room.id).update({
+        'imageUrl': url,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      updateRoom(room.copyWith(imageUrl: url));
+      return url;
+    } catch (e) {
+      loggerObject.e('updateGroupImage error: ${room.id} - $e');
+      return null;
     }
   }
 

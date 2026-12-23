@@ -23,11 +23,17 @@ import 'package:open_filex/open_filex.dart';
 
 import '../../core/helper/launcher_helper.dart';
 import '../../core/strings/app_color_manager.dart';
+import 'ui/widgets/chat_pattern_background.dart';
+import 'ui/widgets/image_preview_dialog.dart';
+import 'ui/widgets/message_actions_popup.dart';
+import 'ui/widgets/quick_replies_sheet.dart';
+import 'ui/widgets/reply_widgets.dart';
+import 'ui/widgets/room_info_sheet.dart';
 import 'ui/widgets/whatsapp_voice_message_widget.dart';
 import '../../core/util/my_style.dart';
 import '../../core/util/snack_bar_message.dart';
+import '../../core/widgets/app_avatar.dart';
 import '../../core/widgets/app_bar/app_bar_widget.dart';
-import '../../generated/assets.dart';
 import '../../services/files_service/uploade_cloudinary.dart';
 import 'messages_bloc/messages_cubit.dart';
 import 'my_room_object.dart';
@@ -45,8 +51,34 @@ class _ChatPageState extends State<ChatPage> {
   late final MyRoomObject myRoomObject;
   late final MessagesCubit _messagesCubit;
   late final int _messagesSessionId;
+  final GlobalKey<ChatState> _chatKey = GlobalKey<ChatState>();
+  types.Message? _replyingTo;
 
   bool get isGroup => widget.room.isGroup;
+
+  String _resolveAuthorName(types.Message message) {
+    final user = widget.room.users.firstWhereOrNull((u) => u.id == message.author.id);
+    if (user != null && user.name.trim().isNotEmpty) return user.name.trim();
+    if (message.author.id == '0') return 'الدعم الفني';
+    return message.author.firstName ?? '';
+  }
+
+  void _scrollToMessage(String messageId) {
+    if (messageId.isEmpty) return;
+    final exists = _messagesCubit.state.result.any((m) => m.id == messageId);
+    if (!exists) {
+      NoteMessage.showErrorSnackBar(
+        context: context,
+        message: 'الرسالة الأصلية غير محملة حالياً',
+      );
+      return;
+    }
+    _chatKey.currentState?.scrollToMessage(
+      messageId,
+      withHighlight: true,
+      highlightDuration: const Duration(milliseconds: 1400),
+    );
+  }
 
   @override
   void initState() {
@@ -157,6 +189,15 @@ class _ChatPageState extends State<ChatPage> {
       }
     }
 
+    if (message is types.ImageMessage) {
+      ImagePreviewDialog.show(
+        context,
+        imageUrl: message.uri,
+        title: message.name,
+      );
+      return;
+    }
+
     if (message is types.FileMessage) {
       if (kIsWeb || message.uri.startsWith('http')) {
         LauncherHelper.openPage(message.uri);
@@ -169,10 +210,32 @@ class _ChatPageState extends State<ChatPage> {
   }
 
   void _handleSendPressed(types.PartialText message) {
+    final replyTarget = _replyingTo;
+    final metadata = <String, dynamic>{
+      ...?message.metadata,
+      if (replyTarget != null)
+        'replyTo': buildReplyMetadata(
+          replyTarget,
+          fallbackAuthorName: _resolveAuthorName(replyTarget),
+        ),
+    };
+    final finalMessage = replyTarget != null
+        ? types.PartialText(
+            text: message.text,
+            metadata: metadata,
+            previewData: message.previewData,
+            repliedMessage: message.repliedMessage,
+          )
+        : message;
+
+    if (replyTarget != null) {
+      setState(() => _replyingTo = null);
+    }
+
     if (myRoomObject.needToSendNotification && myRoomObject.fcmToken.isNotEmpty) {
       sendNotificationMessage(
         myRoomObject,
-        ChatNotification(body: message.text, title: 'رسالة جديدة'),
+        ChatNotification(body: finalMessage.text, title: 'رسالة جديدة'),
       ).then((value) {
         if (value) {
           myRoomObject.needToSendNotification = false;
@@ -180,7 +243,7 @@ class _ChatPageState extends State<ChatPage> {
       });
     }
 
-    FirebaseChatCore.instance.sendMessage(message, widget.room.id);
+    FirebaseChatCore.instance.sendMessage(finalMessage, widget.room.id);
   }
 
   void _setAttachmentUploading(bool uploading) {
@@ -192,81 +255,167 @@ class _ChatPageState extends State<ChatPage> {
   void _handleAtachmentPressed() {
     showModalBottomSheet<void>(
       context: context,
-      builder: (BuildContext context) => SafeArea(
-        child: Container(
-          padding: EdgeInsets.all(16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DrawableText(
-                text: 'Chose attachment type to send',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-              20.0.verticalSpace,
-              ListTile(
-                selectedTileColor: AppColorManager.mainColor.withValues(alpha: 0.1),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8.0.r)),
-                selected: true,
-                leading: ImageMultiType(url: Icons.image, color: AppColorManager.mainColor),
-                title: DrawableText(
-                  text: 'Select image',
-                  color: AppColorManager.mainColor,
-                  size: 18.0.sp,
-                  fontWeight: FontWeight.bold,
-                ),
-                onTap: () {
-                  Navigator.pop(context);
-                  _handleImageSelection();
-                },
-              ),
-              10.0.verticalSpace,
-              ListTile(
-                selectedTileColor: AppColorManager.mainColor.withValues(alpha: 0.1),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8.0.r)),
-                selected: true,
-                leading: ImageMultiType(
-                  url: Icons.file_present_sharp,
-                  color: AppColorManager.mainColor,
-                ),
-                title: DrawableText(
-                  text: 'Select file',
-                  color: AppColorManager.mainColor,
-                  size: 18.0.sp,
-                  fontWeight: FontWeight.bold,
-                ),
-                onTap: () {
-                  Navigator.pop(context);
-                  _handleFileSelection();
-                },
-              ),
-              10.0.verticalSpace,
-              ListTile(
-                selectedTileColor: AppColorManager.mainColor.withValues(alpha: 0.1),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8.0.r)),
-                selected: true,
-                leading: ImageMultiType(url: Icons.mic, color: AppColorManager.mainColor),
-                title: DrawableText(
-                  text: 'Voice Message',
-                  color: AppColorManager.mainColor,
-                  size: 18.0.sp,
-                  fontWeight: FontWeight.bold,
-                ),
-                onTap: () {
-                  Navigator.pop(context);
-                  NoteMessage.showMyDialog(
-                    context,
-                    child: Container(
-                      padding: EdgeInsets.all(20.0).r,
-                      child: AudioRecorderWidget(
-                        onSendAudio: (p0) {
-                          if (p0 == null) return;
-                          _handleSendAudioMessage(p0);
-                          Navigator.pop(context);
-                        },
-                      ),
+      backgroundColor: Colors.transparent,
+      builder: (BuildContext sheetContext) => Container(
+          decoration: BoxDecoration(
+            color: const Color(0xFFF4F5F9),
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24.r)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(16.w, 10.h, 16.w, 20.h),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 42.w,
+                    height: 4.h,
+                    margin: EdgeInsets.only(bottom: 16.h),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFCBD5E1),
+                      borderRadius: BorderRadius.circular(10.r),
                     ),
-                  );
-                },
+                  ),
+                  Row(
+                    children: [
+                      Container(
+                        width: 38.r,
+                        height: 38.r,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEDE9FE),
+                          borderRadius: BorderRadius.circular(12.r),
+                        ),
+                        alignment: Alignment.center,
+                        child: ImageMultiType(
+                          url: Icons.attach_file_rounded,
+                          width: 21.r,
+                          height: 21.r,
+                          color: AppColorManager.mainColor,
+                        ),
+                      ),
+                      10.horizontalSpace,
+                      DrawableText(
+                        text: 'اختر نوع المرفق للإرسال',
+                        size: 16.sp,
+                        fontWeight: FontWeight.bold,
+                        color: const Color(0xFF1E1B4B),
+                      ),
+                    ],
+                  ),
+                  14.verticalSpace,
+                  _buildAttachmentOptionCard(
+                    icon: Icons.image_rounded,
+                    title: 'اختر صورة',
+                    subtitle: 'إرسال صورة من المعرض',
+                    color: const Color(0xFF6340D6),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      _handleImageSelection();
+                    },
+                  ),
+                  10.verticalSpace,
+                  _buildAttachmentOptionCard(
+                    icon: Icons.insert_drive_file_rounded,
+                    title: 'اختر ملف',
+                    subtitle: 'PDF أو مستند أو أي ملف',
+                    color: const Color(0xFF2563EB),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      _handleFileSelection();
+                    },
+                  ),
+                  10.verticalSpace,
+                  _buildAttachmentOptionCard(
+                    icon: Icons.mic_rounded,
+                    title: 'رسالة صوتية',
+                    subtitle: 'تسجيل وإرسال مقطع صوتي',
+                    color: const Color(0xFF059669),
+                    onTap: () {
+                      Navigator.pop(sheetContext);
+                      NoteMessage.showMyDialog(
+                        context,
+                        child: Container(
+                          padding: EdgeInsets.all(20.0).r,
+                          child: AudioRecorderWidget(
+                            onSendAudio: (p0) {
+                              if (p0 == null) return;
+                              _handleSendAudioMessage(p0);
+                              Navigator.pop(context);
+                            },
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+    );
+  }
+
+  Widget _buildAttachmentOptionCard({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(14.r),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 12.h),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14.r),
+            border: Border.all(color: Colors.black.withValues(alpha: 0.05)),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 40.r,
+                height: 40.r,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12.r),
+                ),
+                alignment: Alignment.center,
+                child: ImageMultiType(
+                  url: icon,
+                  width: 21.r,
+                  height: 21.r,
+                  color: color,
+                ),
+              ),
+              12.horizontalSpace,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    DrawableText(
+                      text: title,
+                      size: 14.sp,
+                      fontWeight: FontWeight.bold,
+                      color: const Color(0xFF1E293B),
+                    ),
+                    DrawableText(
+                      text: subtitle,
+                      size: 11.5.sp,
+                      color: const Color(0xFF64748B),
+                    ),
+                  ],
+                ),
+              ),
+              ImageMultiType(
+                url: Icons.chevron_right_rounded,
+                width: 20.r,
+                height: 20.r,
+                color: const Color(0xFF94A3B8),
               ),
             ],
           ),
@@ -303,63 +452,44 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
-  void _handleMessageLongPress(BuildContext context, types.Message message) {
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20.r)),
+  void _showMessageMenuAt(BuildContext context, types.Message message, Offset anchor) {
+    final isReadOnly = isGroup || !widget.room.isSupport;
+    final me = isReadOnly
+        ? message.author.id == widget.room.users.firstOrNull?.id
+        : message.author.id == '0';
+
+    final items = <MessageActionItem>[
+      if (!isReadOnly)
+        MessageActionItem(
+          label: 'رد على الرسالة',
+          icon: Icons.reply_rounded,
+          onTap: () => setState(() => _replyingTo = message),
+        ),
+      if (message is types.TextMessage)
+        MessageActionItem(
+          label: 'نسخ النص',
+          icon: Icons.copy_rounded,
+          onTap: () {
+            Clipboard.setData(ClipboardData(text: message.text));
+            NoteMessage.showSuccessSnackBar(
+              context: context,
+              message: 'تم نسخ النص',
+            );
+          },
+        ),
+      MessageActionItem(
+        label: 'حذف الرسالة',
+        icon: Icons.delete_rounded,
+        isDestructive: true,
+        onTap: () => context.read<MessagesCubit>().deleteMessage(message.id),
       ),
-      builder: (BuildContext bottomSheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 40.w,
-                  height: 4.h,
-                  margin: EdgeInsets.only(bottom: 16.h),
-                  decoration: BoxDecoration(
-                    color: Colors.grey[300],
-                    borderRadius: BorderRadius.circular(2.r),
-                  ),
-                ),
-                if (message is types.TextMessage) ...[
-                  ListTile(
-                    leading: const Icon(Icons.copy_rounded, color: AppColorManager.mainColor),
-                    title: DrawableText(
-                      text: 'نسخ النص',
-                      fontWeight: FontWeight.w600,
-                    ),
-                    onTap: () {
-                      Navigator.pop(bottomSheetContext);
-                      Clipboard.setData(ClipboardData(text: message.text));
-                      NoteMessage.showSuccessSnackBar(
-                        context: context,
-                        message: 'تم نسخ النص',
-                      );
-                    },
-                  ),
-                ],
-                ListTile(
-                  leading: const Icon(Icons.delete_rounded, color: AppColorManager.red),
-                  title: DrawableText(
-                    text: 'حذف الرسالة',
-                    color: AppColorManager.red,
-                    fontWeight: FontWeight.w600,
-                  ),
-                  onTap: () {
-                    Navigator.pop(bottomSheetContext);
-                    context.read<MessagesCubit>().deleteMessage(message.id);
-                  },
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+    ];
+
+    showMessageActionsPopup(
+      context: context,
+      anchorPosition: anchor,
+      items: items,
+      alignEnd: me,
     );
   }
 
@@ -371,51 +501,119 @@ class _ChatPageState extends State<ChatPage> {
 
     final imageUrl = isGroup ? widget.room.imageUrl : widget.room.otherUser.imageUrl;
 
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final incomingBubbleColor = theme.cardColor;
+    final incomingTextColor = colors.onSurface;
+    final inputBgColor = theme.cardColor;
+    final inputFillColor = colors.surfaceContainerHighest;
+    final isReadOnly = isGroup || !widget.room.isSupport;
     final isSpectator = !isGroup && !widget.room.isSupport;
 
     return Scaffold(
       appBar: AppBarWidget(
         actions: [
           SizedBox(
-            width: .9.sw,
+            width: isReadOnly ? .85.sw : .72.sw,
             child: ListTile(
-              leading: CircleImageWidget(
-                url: (imageUrl.isBlank) ? Assets.images.avatar.path : imageUrl,
+              contentPadding: EdgeInsets.symmetric(horizontal: 6.w),
+              onTap: () => RoomInfoSheet.show(context, room: widget.room),
+              leading: AppAvatar(
+                name: titleText,
+                imageUrl: imageUrl,
                 size: 40.0.r,
+                radius: 12,
               ),
               title: DrawableText(
                 text: titleText,
                 color: Colors.white,
                 fontWeight: FontWeight.bold,
+                maxLines: 1,
               ),
-              subtitle: isGroup
-                  ? DrawableText(
-                      text: '${widget.room.users.length} أعضاء',
-                      color: Colors.white70,
-                      size: 11.0.sp,
-                    )
-                  : null,
+              subtitle: DrawableText(
+                text: isGroup
+                    ? '${widget.room.users.length} أعضاء • اضغط للتفاصيل وتغيير الصورة'
+                    : 'اضغط لعرض معلومات المستخدم',
+                color: Colors.white70,
+                size: 10.5.sp,
+                maxLines: 1,
+              ),
             ),
           ),
+          if (!isReadOnly)
+            Padding(
+              padding: EdgeInsetsDirectional.only(end: 10.w),
+              child: Center(
+                child: Material(
+                  color: Colors.white.withValues(alpha: 0.16),
+                  shape: const CircleBorder(),
+                  child: IconButton(
+                    tooltip: 'الردود الجاهزة',
+                    onPressed: () {
+                      QuickRepliesSheet.show(
+                        context,
+                        onSelect: (text) => _handleSendPressed(types.PartialText(text: text)),
+                      );
+                    },
+                    icon: ImageMultiType(
+                      url: Icons.bolt_rounded,
+                      width: 22.r,
+                      height: 22.r,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
-      body: BlocBuilder<MessagesCubit, MessagesInitial>(
+      body: Column(
+        children: [
+          if (isReadOnly)
+            Container(
+              width: double.infinity,
+              padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 8.h),
+              color: AppColorManager.ampere.withValues(alpha: 0.18),
+              child: DrawableText(
+                text: isGroup
+                    ? 'وضع المراقبة — لا يمكنك إرسال رسائل في المجموعات'
+                    : 'وضع المراقبة — هذه المحادثة للقراءة فقط ولا يمكنك الإرسال فيها',
+                size: 12.sp,
+                fontWeight: FontWeight.w600,
+                color: const Color(0xFF7A5200),
+                textAlign: TextAlign.center,
+                drawablePadding: 6.w,
+                drawableStart: ImageMultiType(
+                  url: Icons.visibility_outlined,
+                  width: 16.r,
+                  height: 16.r,
+                  color: const Color(0xFF7A5200),
+                ),
+              ),
+            ),
+          Expanded(
+            child: BlocBuilder<MessagesCubit, MessagesInitial>(
         builder: (context, state) {
           if (state.loading) {
             return MyStyle.loadingWidget();
           }
-          return Chat(
-            isAttachmentUploading: _isAttachmentUploading,
+          return ChatPatternBackground(
+            child: Stack(
+              children: [
+                Chat(
+                  key: _chatKey,
+                  isAttachmentUploading: _isAttachmentUploading,
             messages: state.result,
             showUserAvatars: true,
             showUserNames: true,
             avatarBuilder: (user) {
-              final avatarUrl = user.imageUrl ?? '';
               return Padding(
                 padding: EdgeInsetsDirectional.only(end: 8.w),
-                child: CircleImageWidget(
-                  url: avatarUrl.isBlank ? Assets.images.avatar.path : avatarUrl,
-                  size: 24.0.r,
+                child: AppAvatar(
+                  name: user.name,
+                  imageUrl: user.imageUrl,
+                  size: 28.0.r,
+                  radius: 9,
                 ),
               );
             },
@@ -500,7 +698,13 @@ class _ChatPageState extends State<ChatPage> {
             bubbleBuilder: (child, {required message, required nextMessageInGroup}) {
               final isImage = message.type == types.MessageType.image;
               if (isImage) {
-                return child;
+                return SwipeToReplyWidget(
+                  enabled: !isReadOnly,
+                  onReply: () => setState(() => _replyingTo = message),
+                  onLongPressStart: (details) =>
+                      _showMessageMenuAt(context, message, details.globalPosition),
+                  child: child,
+                );
               }
 
               final me = isSpectator
@@ -515,60 +719,59 @@ class _ChatPageState extends State<ChatPage> {
               );
               final timeText = DateTime.fromMillisecondsSinceEpoch(message.createdAt ?? 0).fixTimeZone.formatTime;
 
-              return Container(
-                decoration: BoxDecoration(
-                  color: me ? AppColorManager.mainColor : Colors.white,
-                  borderRadius: radius,
-                  border: me
-                      ? null
-                      : Border.all(
-                          color: Colors.black.withValues(alpha: 0.06),
-                          width: 0.8,
-                        ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: me
-                          ? AppColorManager.mainColor.withValues(alpha: 0.15)
-                          : Colors.black.withValues(alpha: 0.04),
-                      blurRadius: 6,
-                      offset: const Offset(0, 2),
+              final replyRaw = message.metadata?['replyTo'];
+              final replyData = replyRaw is Map
+                  ? Map<String, dynamic>.from(replyRaw)
+                  : null;
+
+              return SwipeToReplyWidget(
+                enabled: !isReadOnly,
+                onReply: () => setState(() => _replyingTo = message),
+                onLongPressStart: (details) =>
+                    _showMessageMenuAt(context, message, details.globalPosition),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: me ? AppColorManager.mainColor : incomingBubbleColor,
+                      borderRadius: radius,
                     ),
-                  ],
-                ),
-                child: Stack(
-                  children: [
-                    Padding(
-                      padding: EdgeInsetsDirectional.only(
-                        bottom: 14.h,
-                        start: me ? 2.w : 5.w,
-                        end: me ? 5.w : 2.w,
-                      ),
-                      child: child,
-                    ),
-                    Positioned(
-                      bottom: 5.h,
-                      right: me ? 10.w : null,
-                      left: me ? null : 10.w,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (message.metadata?['isEdited'] == true) ...[
-                            DrawableText(
-                              size: 8.5.sp,
-                              text: '(معدلة) ',
-                              color: me ? Colors.white.withValues(alpha: 0.6) : const Color(0xFF94A3B8),
-                            ),
-                          ],
-                          DrawableText(
-                            size: 9.5.sp,
-                            text: timeText,
-                            color: me ? Colors.white.withValues(alpha: 0.6) : const Color(0xFF94A3B8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (replyData != null)
+                          ReplyQuoteBubble(
+                            replyData: replyData,
+                            isMe: me,
+                            onTap: () => _scrollToMessage(replyData['id']?.toString() ?? ''),
                           ),
-                        ],
-                      ),
+                        child,
+                        Padding(
+                          padding: EdgeInsetsDirectional.only(
+                            start: 12.w,
+                            end: 12.w,
+                            bottom: 6.h,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (message.metadata?['isEdited'] == true) ...[
+                                DrawableText(
+                                  size: 8.5.sp,
+                                  text: '(معدلة) ',
+                                  color: me ? Colors.white.withValues(alpha: 0.7) : const Color(0xFF94A3B8),
+                                ),
+                              ],
+                              DrawableText(
+                                size: 9.5.sp,
+                                text: timeText,
+                                color: me ? Colors.white.withValues(alpha: 0.72) : const Color(0xFF94A3B8),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
               );
             },
             customDateHeaderText: (p0) {
@@ -578,7 +781,6 @@ class _ChatPageState extends State<ChatPage> {
             },
             onAttachmentPressed: _handleAtachmentPressed,
             onMessageTap: _handleMessageTap,
-            onMessageLongPress: _handleMessageLongPress,
             customMessageBuilder: (p0, {required messageWidth}) {
               final text = p0.metadata?['text']?.toString() ?? '';
               final start = DateTime.tryParse(p0.metadata?['start']?.toString() ?? '');
@@ -607,7 +809,7 @@ class _ChatPageState extends State<ChatPage> {
                       ),
                       padding: const EdgeInsets.all(7.0).r,
                       child: DrawableText(
-                        text: 'From: ${start?.fixTimeZone.formatDateTime}',
+                        text: 'من: ${start?.fixTimeZone.formatDateTime}',
                         fontWeight: FontWeight.bold,
                         textAlign: TextAlign.center,
                         size: 14.0.sp,
@@ -622,7 +824,7 @@ class _ChatPageState extends State<ChatPage> {
                       ),
                       padding: const EdgeInsets.all(7.0).r,
                       child: DrawableText(
-                        text: 'To: ${end?.fixTimeZone.formatDateTime}',
+                        text: 'إلى: ${end?.fixTimeZone.formatDateTime}',
                         fontWeight: FontWeight.bold,
                         textAlign: TextAlign.center,
                         size: 14.0.sp,
@@ -635,23 +837,23 @@ class _ChatPageState extends State<ChatPage> {
             },
             onSendPressed: _handleSendPressed,
             theme: DefaultChatTheme(
-              backgroundColor: const Color(0xFFF4F6F8),
+              backgroundColor: Colors.transparent,
               primaryColor: AppColorManager.mainColor,
-              secondaryColor: Colors.white,
-              messageBorderRadius: 18,
+              secondaryColor: incomingBubbleColor,
+              messageBorderRadius: 16,
               messageInsetsHorizontal: 14,
-              messageInsetsVertical: 9,
+              messageInsetsVertical: 8,
               messageMaxWidth: 300,
               userAvatarImageBackgroundColor: const Color(0xFFECEFF1),
               userNameTextStyle: TextStyle(
                 fontSize: 12.0.sp,
                 fontWeight: FontWeight.w700,
-                color: AppColorManager.mainColor,
+                color: colors.primary,
                 height: 1.3,
               ),
               dateDividerMargin: const EdgeInsets.symmetric(vertical: 14),
               dateDividerTextStyle: TextStyle(
-                color: const Color(0xFF8A94A6),
+                color: colors.onSurfaceVariant,
                 fontSize: 11.0.sp,
                 fontWeight: FontWeight.w600,
               ),
@@ -662,18 +864,19 @@ class _ChatPageState extends State<ChatPage> {
                 height: 1.45,
               ),
               receivedMessageBodyTextStyle: TextStyle(
-                color: const Color(0xFF1E293B),
+                color: incomingTextColor,
                 fontSize: 14.0.sp,
                 fontWeight: FontWeight.w500,
                 height: 1.45,
               ),
-              inputBackgroundColor: Colors.white,
-              inputMargin: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
-              inputPadding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 6.h),
+              inputBackgroundColor: inputBgColor,
+              inputBorderRadius: BorderRadius.zero,
+              inputMargin: EdgeInsets.zero,
+              inputPadding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 8.h),
               inputTextCursorColor: AppColorManager.mainColor,
-              inputTextColor: const Color(0xFF1E293B),
+              inputTextColor: incomingTextColor,
               inputTextStyle: TextStyle(
-                color: const Color(0xFF1E293B),
+                color: incomingTextColor,
                 fontSize: 14.0.sp,
                 height: 1.4,
               ),
@@ -683,7 +886,7 @@ class _ChatPageState extends State<ChatPage> {
                   color: const Color(0xFF94A3B8),
                   fontSize: 13.5.sp,
                 ),
-                fillColor: const Color(0xFFF1F5F9),
+                fillColor: inputFillColor,
                 filled: true,
                 contentPadding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 10.h),
                 border: OutlineInputBorder(
@@ -691,10 +894,42 @@ class _ChatPageState extends State<ChatPage> {
                   borderSide: BorderSide.none,
                 ),
               ),
-              sendButtonIcon: Icon(
-                Icons.arrow_upward_rounded,
-                color: Colors.white,
-                size: 20.r,
+              attachmentButtonIcon: Container(
+                width: 38.r,
+                height: 38.r,
+                decoration: const BoxDecoration(
+                  color: Color(0xFFF1F5F9),
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: ImageMultiType(
+                  url: Icons.add_rounded,
+                  color: AppColorManager.mainColor,
+                  width: 22.r,
+                  height: 22.r,
+                ),
+              ),
+              sendButtonIcon: Container(
+                width: 40.r,
+                height: 40.r,
+                decoration: BoxDecoration(
+                  color: AppColorManager.mainColor,
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColorManager.mainColor.withValues(alpha: 0.3),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                alignment: Alignment.center,
+                child: ImageMultiType(
+                  url: Icons.send_rounded,
+                  color: Colors.white,
+                  width: 19.r,
+                  height: 19.r,
+                ),
               ),
             ),
             audioMessageBuilder: (p0, {required messageWidth}) {
@@ -727,12 +962,29 @@ class _ChatPageState extends State<ChatPage> {
                 ],
               ),
             ),
-            customBottomWidget: isSpectator ? const SizedBox() : null,
+            customBottomWidget: isReadOnly ? const SizedBox() : null,
             user: isSpectator
                 ? (widget.room.users.firstOrNull ?? const types.User(id: '0'))
                 : const types.User(id: '0'),
+              ),
+              if (!isReadOnly && _replyingTo != null)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 66.h,
+                  child: ReplyPreviewBar(
+                    message: _replyingTo!,
+                    fallbackAuthorName: _resolveAuthorName(_replyingTo!),
+                    onCancel: () => setState(() => _replyingTo = null),
+                  ),
+                ),
+            ],
+          ),
           );
         },
+            ),
+          ),
+        ],
       ),
     );
   }

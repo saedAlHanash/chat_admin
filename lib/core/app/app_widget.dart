@@ -23,11 +23,19 @@ class MyApp extends StatefulWidget {
     final state = context.findAncestorStateOfType<_MyAppState>();
     await state?.setLocale(newLocale);
   }
+
+  static Future<void> toggleTheme(BuildContext context) async {
+    final state = context.findAncestorStateOfType<_MyAppState>();
+    await state?.toggleTheme();
+  }
 }
 
 class _MyAppState extends State<MyApp> {
+  late bool _isDark;
+
   @override
   void initState() {
+    _isDark = AppSharedPreference.isDarkMode;
     setImageMultiTypeErrorImage(
        Opacity(
         opacity: 0.3,
@@ -61,6 +69,12 @@ class _MyAppState extends State<MyApp> {
     setState(() {});
   }
 
+  Future<void> toggleTheme() async {
+    final next = !_isDark;
+    await AppSharedPreference.saveDarkMode(next);
+    if (mounted) setState(() => _isDark = next);
+  }
+
   @override
   Widget build(BuildContext context) {
     return ScreenUtilInit(
@@ -74,14 +88,21 @@ class _MyAppState extends State<MyApp> {
           initialSize: 16.0.sp,
           selectable: false,
           initialColor: AppColorManager.black,
+          initialFont: 'Almarai',
         );
 
         return MaterialApp(
           navigatorKey: sl<GlobalKey<NavigatorState>>(),
-          locale: Locale(AppSharedPreference.getLocal),
+          locale: const Locale('ar'),
+          builder: (context, widget) => Directionality(
+            textDirection: TextDirection.rtl,
+            child: widget ?? const SizedBox.shrink(),
+          ),
           scrollBehavior: MyCustomScrollBehavior(),
           debugShowCheckedModeBanner: false,
           theme: lightTheme,
+          darkTheme: darkTheme,
+          themeMode: _isDark ? ThemeMode.dark : ThemeMode.light,
           onGenerateRoute: AppRoutes.routes,
         );
       },
