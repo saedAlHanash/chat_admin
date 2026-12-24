@@ -1,23 +1,21 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:io';
 
 import 'package:drawable_text/drawable_text.dart';
-import 'package:fitness_admin_chat/core/api_manager/api_service.dart';
 import 'package:fitness_admin_chat/core/strings/app_color_manager.dart';
 import 'package:fitness_admin_chat/core/strings/enum_manager.dart';
-
+import 'package:fitness_admin_chat/core/util/snack_bar_message.dart';
+import 'package:fitness_admin_chat/core/widgets/my_button.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_sound/flutter_sound.dart';
 import 'package:image_multi_type/image_multi_type_pakage.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
-
-import '../../core/util/snack_bar_message.dart';
-import '../../core/widgets/my_button.dart';
 import 'package:permission_handler/permission_handler.dart';
+
+import 'package:fitness_admin_chat/features/chat/ui/widgets/whatsapp_voice_message_widget.dart';
 
 class AudioRecorderWidget extends StatefulWidget {
   const AudioRecorderWidget({super.key, required this.onSendAudio});
@@ -30,262 +28,135 @@ class AudioRecorderWidget extends StatefulWidget {
 
 class _AudioRecorderWidgetState extends State<AudioRecorderWidget> {
   FlutterSoundRecorder? _recorder;
-  FlutterSoundPlayer? _player;
+  AudioPlayer? _previewPlayer;
   bool _isRecording = false;
-  bool _isPlaying = false;
+  bool _isLocked = false;
+  bool _isRecorded = false;
+  bool _isPlayingPreview = false;
+
   Timer? _timer;
   int _seconds = 0;
   String? _filePath;
+
+  Duration _previewPosition = Duration.zero;
+  Duration _previewDuration = Duration.zero;
 
   @override
   void initState() {
     super.initState();
     _recorder = FlutterSoundRecorder();
-    _player = FlutterSoundPlayer();
+    _previewPlayer = AudioPlayer();
     _initRecorder();
+
+    _previewPlayer!.positionStream.listen((pos) {
+      if (mounted) setState(() => _previewPosition = pos);
+    });
+    _previewPlayer!.durationStream.listen((dur) {
+      if (dur != null && mounted) setState(() => _previewDuration = dur);
+    });
+    _previewPlayer!.playerStateStream.listen((state) {
+      if (state.processingState == ProcessingState.completed && mounted) {
+        setState(() {
+          _isPlayingPreview = false;
+          _previewPosition = Duration.zero;
+        });
+      }
+    });
   }
 
   Future<void> _initRecorder() async {
     await _recorder!.openRecorder();
-    await _player!.openPlayer();
   }
 
-  void _startRecording() async {
+  Future<void> _startRecording() async {
     try {
       var status = await Permission.microphone.request();
       if (status != PermissionStatus.granted) {
         throw RecordingPermissionException('Microphone permission not granted');
       }
       Directory tempDir = await getTemporaryDirectory();
-      _filePath = '${tempDir.path}/recorded_audio.aac';
+      _filePath = '${tempDir.path}/recorded_audio_${DateTime.now().millisecondsSinceEpoch}.aac';
 
-      await _recorder!.startRecorder(toFile: _filePath);
+      await _recorder!.startRecorder(
+        toFile: _filePath,
+        codec: Codec.aacADTS,
+        sampleRate: 24000,
+        bitRate: 48000,
+        numChannels: 1,
+      );
 
       setState(() {
         _isRecording = true;
+        _isLocked = false;
+        _isRecorded = false;
         _seconds = 0;
       });
 
-      _timer = Timer.periodic(Duration(seconds: 1), (timer) {
-        setState(() {
-          _seconds++;
-        });
+      _timer?.cancel();
+      _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+        if (mounted) {
+          setState(() {
+            _seconds++;
+          });
+        }
       });
     } catch (e) {
+      if (!mounted || !context.mounted) return;
       NoteMessage.showErrorDialog(context, text: e.toString());
     }
   }
 
-  void _stopRecording() async {
+  Future<void> _stopRecording({bool preparePreview = true}) async {
+    if (!_isRecording) return;
     await _recorder!.stopRecorder();
     _timer?.cancel();
-    setState(() {
-      _isRecording = false;
-    });
-  }
 
-  void _playAudio() async {
-    if (_filePath == null || _isPlaying) return;
-
-    setState(() => _isPlaying = true);
-    await _player!.startPlayer(
-      fromURI: _filePath!,
-      whenFinished: () => setState(() => _isPlaying = false),
-    );
-  }
-
-  void _stopAudio() async {
-    await _player!.stopPlayer();
-    setState(() => _isPlaying = false);
+    if (preparePreview && _filePath != null) {
+      await _previewPlayer!.setFilePath(_filePath!);
+      setState(() {
+        _isRecording = false;
+        _isRecorded = true;
+      });
+    } else {
+      setState(() {
+        _isRecording = false;
+        _isRecorded = false;
+      });
+    }
   }
 
   void _resetRecording() async {
-    if (_filePath == null) return;
-    try {
-      await File(_filePath!).delete();
-    } catch (e) {}
+    if (_filePath != null) {
+      try {
+        await File(_filePath!).delete();
+      } catch (_) {}
+    }
+    _previewPlayer?.stop();
     setState(() {
       _filePath = null;
       _seconds = 0;
+      _isRecording = false;
+      _isLocked = false;
+      _isRecorded = false;
+      _isPlayingPreview = false;
     });
+  }
+
+  void _togglePreviewPlay() async {
+    if (_previewPlayer == null || _filePath == null) return;
+    if (_isPlayingPreview) {
+      await _previewPlayer!.pause();
+      setState(() => _isPlayingPreview = false);
+    } else {
+      setState(() => _isPlayingPreview = true);
+      await _previewPlayer!.play();
+    }
   }
 
   String _formatTime(int seconds) {
     final minutes = seconds ~/ 60;
     final secs = seconds % 60;
     return '${minutes.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
-  }
-
-  @override
-  void dispose() {
-    _recorder!.closeRecorder();
-    _player!.closePlayer();
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        DrawableText(
-          text: _formatTime(_seconds),
-          color: Colors.black,
-          size: 40.0,
-          fontWeight: FontWeight.bold,
-        ),
-        20.0.verticalSpace,
-        if (!(_filePath != null && !_isRecording))
-          MyButton(
-            onTap: _isRecording ? _stopRecording : _startRecording,
-            icon: ImageMultiType(
-              url: _isRecording ? Icons.stop : Icons.mic,
-              color: Colors.white,
-            ),
-            text: _isRecording ? 'Stop Recording' : 'Start Recording',
-            color: _isRecording ? AppColorManager.mainColorLight : AppColorManager.mainColor,
-          ),
-        20.0.verticalSpace,
-        if (_filePath != null && !_isRecording) ...[
-          /// أزرار إعادة التسجيل أو الإرسال
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              20.0.horizontalSpace,
-
-              Expanded(
-                child: MyButton(
-                  onTap: _resetRecording,
-                  icon: ImageMultiType(
-                    url: Icons.delete,
-                    color: Colors.white,
-                  ),
-                  text: 'delete',
-                  color: Colors.red,
-                ),
-              ),
-
-              20.0.horizontalSpace,
-
-              /// زر إرسال الصوت
-              Expanded(
-                child: MyButton(
-                  iconAlignment: IconAlignment.end,
-                  onTap: () {
-                    widget.onSendAudio(File(_filePath!));
-                    Navigator.pop(context);
-                  },
-                  icon: ImageMultiType(
-                    url: Icons.send,
-                    color: Colors.white,
-                  ),
-                  text: 'send',
-                  color: AppColorManager.secondColor,
-                ),
-              ),
-              20.0.horizontalSpace,
-            ],
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-class AudioMessageBuilder extends StatefulWidget {
-  final String audioUrl;
-
-  const AudioMessageBuilder({
-    Key? key,
-    required this.audioUrl,
-  }) : super(key: key);
-
-  @override
-  _AudioMessageBuilderState createState() => _AudioMessageBuilderState();
-}
-
-class _AudioMessageBuilderState extends State<AudioMessageBuilder> {
-  final AudioPlayer _audioPlayer = AudioPlayer();
-  bool isPlaying = false;
-  Duration _duration = Duration.zero;
-  Duration _position = Duration.zero;
-
-  @override
-  void initState() {
-    _initAudio();
-    _audioPlayer.playerStateStream.listen((state) {
-      if (state.processingState == ProcessingState.completed) {
-        _resetAudio();
-      }
-    });
-
-    super.initState();
-  }
-
-  Future<void> _initAudio() async {
-    try {
-      if (kIsWeb) {
-        await _audioPlayer.setUrl(widget.audioUrl);
-      } else {
-        try {
-          String path = await _getCachedAudioPath(widget.audioUrl);
-          await _audioPlayer.setFilePath(path);
-        } catch (_) {
-          await _audioPlayer.setUrl(widget.audioUrl);
-        }
-      }
-    } catch (e) {
-      debugPrint("Audio init error: $e");
-    }
-
-    _audioPlayer.durationStream.listen((d) {
-      if (d != null) setState(() => _duration = d);
-    });
-
-    _audioPlayer.positionStream.listen((p) {
-      setState(() => _position = p);
-    });
-  }
-
-  Future<String> _getCachedAudioPath(String url) async {
-    var file = await DefaultCacheManager().getSingleFile(url);
-    return file.path;
-  }
-
-  void _playPause() async {
-    APIService()
-        .callApi(
-      url: widget.audioUrl,
-      type: ApiType.get,
-      hostName: '',
-      additional: '',
-    )
-        .then(
-      (value) {
-        loggerObject.f(value.statusCode);
-      },
-    );
-    if (_audioPlayer.playing) {
-      setState(() {
-        isPlaying = false;
-      });
-      await _audioPlayer.pause();
-    } else {
-      setState(() {
-        isPlaying = true;
-      });
-      await _audioPlayer.play();
-    }
-  }
-
-  void _resetAudio() {
-    _audioPlayer.stop();
-    setState(() {
-      isPlaying = false;
-      _position = Duration.zero;
-    });
-    _audioPlayer.seek(Duration.zero);
   }
 
   String _formatDuration(Duration duration) {
@@ -297,53 +168,222 @@ class _AudioMessageBuilderState extends State<AudioMessageBuilder> {
 
   @override
   void dispose() {
-    _audioPlayer.dispose();
+    _recorder?.closeRecorder();
+    _previewPlayer?.dispose();
+    _timer?.cancel();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.symmetric(vertical: 5, horizontal: 10),
-      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 15),
-      decoration: BoxDecoration(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          DrawableText(
-            text: _formatDuration(_duration - _position),
-            color: Colors.white,
-          ),
-          Expanded(
-            child: Slider(
-              min: 0,
-              max: _duration.inSeconds.toDouble(),
-              value: _position.inSeconds.toDouble(),
-              activeColor: AppColorManager.threadColor,
-              thumbColor: AppColorManager.whit,
-              onChanged: (value) async {
-                final position = Duration(seconds: value.toInt());
-                await _audioPlayer.seek(position);
-                setState(() => _position = position);
-              },
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        if (_isRecorded) ...[
+          // Preview player UI before sending
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
+            decoration: BoxDecoration(
+              color: AppColorManager.mainColor.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(20.r),
+            ),
+            child: Row(
+              children: [
+                IconButton(
+                  onPressed: _togglePreviewPlay,
+                  icon: Icon(
+                    _isPlayingPreview ? Icons.pause_circle_filled : Icons.play_circle_filled,
+                    size: 38.r,
+                    color: AppColorManager.mainColor,
+                  ),
+                ),
+                Expanded(
+                  child: SliderTheme(
+                    data: SliderThemeData(
+                      trackHeight: 4.h,
+                      thumbShape: RoundSliderThumbShape(enabledThumbRadius: 6.r),
+                      activeTrackColor: AppColorManager.mainColor,
+                      inactiveTrackColor: AppColorManager.grey.withValues(alpha: 0.3),
+                      thumbColor: AppColorManager.mainColor,
+                    ),
+                    child: Slider(
+                      min: 0,
+                      max: _previewDuration.inSeconds > 0 ? _previewDuration.inSeconds.toDouble() : 1.0,
+                      value: _previewPosition.inSeconds.toDouble().clamp(
+                        0.0,
+                        _previewDuration.inSeconds > 0 ? _previewDuration.inSeconds.toDouble() : 1.0,
+                      ),
+                      onChanged: (val) async {
+                        final pos = Duration(seconds: val.toInt());
+                        await _previewPlayer?.seek(pos);
+                      },
+                    ),
+                  ),
+                ),
+                DrawableText(
+                  text: _isPlayingPreview || _previewPosition.inSeconds > 0
+                      ? _formatDuration(_previewPosition)
+                      : _formatTime(_seconds),
+                  color: AppColorManager.mainColor,
+                  size: 13.sp,
+                  fontWeight: .bold,
+                ),
+              ],
             ),
           ),
-          IconButton(
-            icon: Transform.flip(
-              child: ImageMultiType(
-                height: 30.0.r,
-                width: 30.0.r,
-                url: isPlaying ? Icons.pause : Icons.play_arrow,
-                color: Colors.white,
+          20.verticalSpace,
+          Row(
+            children: [
+              Expanded(
+                child: MyButton(
+                  onTap: _resetRecording,
+                  icon: ImageMultiType(url: Icons.delete, color: Colors.white),
+                  text: 'حذف',
+                  color: Colors.red,
+                ),
+              ),
+              15.horizontalSpace,
+              Expanded(
+                child: MyButton(
+                  iconAlignment: IconAlignment.end,
+                  onTap: () async {
+                    if (_filePath != null) {
+                      final file = File(_filePath!);
+                      if (kDebugMode) {
+                        final bytes = await file.length();
+                        final kb = (bytes / 1024).toStringAsFixed(2);
+                        final mb = (bytes / (1024 * 1024)).toStringAsFixed(2);
+                        debugPrint('ðŸŽ™ï¸ Recorded Voice Note Size: $bytes bytes ($kb KB / $mb MB)');
+                      }
+                      widget.onSendAudio(file);
+                      if (context.mounted) Navigator.of(context).pop();
+                    }
+                  },
+                  icon: ImageMultiType(url: Icons.send, color: Colors.white),
+                  text: 'إرسال',
+                  color: AppColorManager.mainColor,
+                ),
+              ),
+            ],
+          ),
+        ] else ...[
+          // Recording & Gesture control UI
+          DrawableText(
+            text: _formatTime(_seconds),
+            color: _isRecording ? Colors.red : Colors.black,
+            size: 36.sp,
+            fontWeight: .bold,
+          ),
+          15.verticalSpace,
+
+          if (_isRecording && _isLocked)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                IconButton(
+                  onPressed: _resetRecording,
+                  icon: Icon(Icons.delete_outline, color: Colors.red, size: 28.r),
+                ),
+                15.horizontalSpace,
+                IconButton(
+                  onPressed: () => _stopRecording(preparePreview: true),
+                  icon: Icon(Icons.stop_circle_outlined, color: AppColorManager.mainColor, size: 36.r),
+                ),
+                15.horizontalSpace,
+                IconButton(
+                  onPressed: () async {
+                    await _stopRecording(preparePreview: false);
+                    if (_filePath != null && context.mounted) {
+                      final file = File(_filePath!);
+                      if (kDebugMode) {
+                        final bytes = await file.length();
+                        final kb = (bytes / 1024).toStringAsFixed(2);
+                        final mb = (bytes / (1024 * 1024)).toStringAsFixed(2);
+                        debugPrint('ðŸŽ™ï¸ Recorded Voice Note Size: $bytes bytes ($kb KB / $mb MB)');
+                      }
+                      widget.onSendAudio(file);
+                      if (mounted && context.mounted) Navigator.of(context).pop();
+                    }
+                  },
+                  icon: Icon(Icons.send, color: AppColorManager.secondColor, size: 28.r),
+                ),
+              ],
+            )
+          else
+            GestureDetector(
+              onTap: () {
+                if (_isRecording) {
+                  _stopRecording(preparePreview: true);
+                } else if (!_isRecording && !_isRecorded) {
+                  _startRecording();
+                }
+              },
+              onLongPressStart: (_) {
+                if (!_isRecording) _startRecording();
+              },
+              onLongPressMoveUpdate: (details) {
+                if (!_isRecording || _isLocked) return;
+                if (details.localOffsetFromOrigin.dy < -60) {
+                  setState(() => _isLocked = true);
+                }
+              },
+              onLongPressEnd: (_) {
+                if (_isRecording && !_isLocked) {
+                  _stopRecording(preparePreview: true);
+                }
+              },
+              child: Container(
+                padding: EdgeInsets.all(20.r),
+                decoration: BoxDecoration(
+                  color: _isRecording ? Colors.red : AppColorManager.mainColor,
+                  shape: BoxShape.circle,
+                  boxShadow: _isRecording
+                      ? [
+                          BoxShadow(
+                            color: Colors.red.withValues(alpha: 0.4),
+                            blurRadius: 15,
+                            spreadRadius: 5,
+                          ),
+                        ]
+                      : null,
+                ),
+                child: Icon(
+                  _isRecording ? Icons.mic : Icons.mic_none,
+                  color: Colors.white,
+                  size: 36.r,
+                ),
               ),
             ),
-            onPressed: _playPause,
-          ),
+          10.verticalSpace,
         ],
-      ),
+      ],
     );
   }
 }
+
+class AudioMessageBuilder extends StatelessWidget {
+  final String audioUrl;
+  final String? userAvatar;
+  final bool isSender;
+  final Duration? initialDuration;
+
+  const AudioMessageBuilder({
+    super.key,
+    required this.audioUrl,
+    this.userAvatar,
+    this.isSender = true,
+    this.initialDuration,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return WhatsappVoiceMessageWidget(
+      audioUrl: audioUrl,
+      userAvatar: userAvatar,
+      isSender: isSender,
+      initialDuration: initialDuration,
+    );
+  }
+}
+

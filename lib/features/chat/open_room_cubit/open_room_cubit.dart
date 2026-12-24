@@ -54,6 +54,37 @@ class OpenRoomCubit extends Cubit<OpenRoomInitial> {
   }
 
   Future<void> openRoomByRoom(types.Room room) async {
+    final myId = FirebaseChatCore.instance.currentUserId;
+    final isNumericRoom = RegExp(r'^\d+$').hasMatch(room.id);
+    if (isNumericRoom || room.type == RoomType.group) {
+      final collectionName = isNumericRoom
+          ? FirebaseChatCore.instance.config.groupSessionRoomsCollection
+          : FirebaseChatCore.instance.config.roomsCollection;
+      try {
+        final memberDoc = await FirebaseFirestore.instance
+            .collection('$collectionName/${room.id}/members')
+            .doc(myId)
+            .get();
+        final memberData = memberDoc.data();
+        final metadata = room.metadata ?? {};
+        final userPermissions = metadata['userPermissions'] as Map<String, dynamic>? ?? {};
+        final myPerms = userPermissions[myId] as Map<String, dynamic>? ?? {};
+        bool isBanned = false;
+        if (memberDoc.exists) {
+          isBanned = memberData?['isBanned'] == true;
+        } else {
+          isBanned = myPerms['isBanned'] == true;
+        }
+        if (isBanned) {
+          emit(state.copyWith(
+            statuses: CubitStatuses.error,
+            error: 'لقد تم حظرك من هذه المجموعة ولا يمكنك الدخول إليها',
+          ));
+          return;
+        }
+      } catch (_) {}
+    }
+
     emit(state.copyWith(statuses: CubitStatuses.init));
     Future(() => emit(state.copyWith(statuses: CubitStatuses.done, result: room)));
   }

@@ -23,8 +23,9 @@ import 'package:open_filex/open_filex.dart';
 
 import '../../core/helper/launcher_helper.dart';
 import '../../core/strings/app_color_manager.dart';
+import 'ui/widgets/chat_input_bar.dart';
+import 'ui/widgets/chat_media_widgets.dart';
 import 'ui/widgets/chat_pattern_background.dart';
-import 'ui/widgets/image_preview_dialog.dart';
 import 'ui/widgets/message_actions_popup.dart';
 import 'ui/widgets/quick_replies_sheet.dart';
 import 'ui/widgets/reply_widgets.dart';
@@ -53,6 +54,7 @@ class _ChatPageState extends State<ChatPage> {
   late final int _messagesSessionId;
   final GlobalKey<ChatState> _chatKey = GlobalKey<ChatState>();
   types.Message? _replyingTo;
+  bool _isMuted = false;
 
   bool get isGroup => widget.room.isGroup;
 
@@ -83,14 +85,19 @@ class _ChatPageState extends State<ChatPage> {
   @override
   void initState() {
     final otherFcm = isGroup ? '' : ((widget.room.otherUser.metadata ?? {})['fcm']?.toString() ?? '');
+    final otherFcmWeb = isGroup ? '' : ((widget.room.otherUser.metadata ?? {})['fcmWeb']?.toString() ?? '');
 
     myRoomObject = MyRoomObject(
       roomId: widget.room.id,
       fcmToken: otherFcm,
+      fcmTokenWeb: otherFcmWeb,
     );
 
     _messagesCubit = context.read<MessagesCubit>();
     _messagesSessionId = _messagesCubit.getChatRoomMessage(widget.room);
+    FirebaseChatCore.instance.isRoomMuted(widget.room.id).then((val) {
+      if (mounted) setState(() => _isMuted = val);
+    });
     super.initState();
   }
 
@@ -144,25 +151,75 @@ class _ChatPageState extends State<ChatPage> {
     }
   }
 
-  void _handleImageSelection() async {
+  Future<void> _handleVideoSelection() async {
+    final result = await ImagePicker().pickVideo(source: ImageSource.gallery);
+    if (result == null || !mounted) return;
+
+    final file = File(result.path);
+    final fileSize = await file.length();
+    if (!mounted) return;
+
+    final previewResult = await ChatMediaPreviewDialog.show(
+      context,
+      file: file,
+      isVideo: true,
+      fileSizeBytes: fileSize,
+    );
+    if (previewResult == null || !mounted) return;
+
+    _setAttachmentUploading(true);
+    try {
+      final uploadFile = previewResult.file;
+      final uploadedSize = await uploadFile.length();
+      final mimeType = lookupMimeType(uploadFile.path) ?? 'video/mp4';
+      final uri = await FirebaseChatCore.instance.uploadFile(
+        uploadFile.path,
+        mimeType: mimeType,
+        customArgs: {'compress': previewResult.compressed},
+      );
+
+      final message = types.PartialVideo(
+        name: uploadFile.path.split(Platform.pathSeparator).last,
+        size: uploadedSize,
+        uri: uri,
+      );
+
+      await FirebaseChatCore.instance.sendMessage(message, widget.room.id);
+    } finally {
+      _setAttachmentUploading(false);
+    }
+  }
+
+  void _handleImageSelection({ImageSource source = ImageSource.gallery}) async {
     final result = await ImagePicker().pickImage(
-      imageQuality: 70,
+      imageQuality: 75,
       maxWidth: 1440,
-      source: ImageSource.gallery,
+      source: source,
     );
 
-    if (result != null) {
-      _setAttachmentUploading(true);
+    if (result != null && mounted) {
+      final file = File(result.path);
       final bytes = await result.readAsBytes();
       final size = bytes.length;
+      if (!mounted) return;
+
+      final previewResult = await ChatMediaPreviewDialog.show(
+        context,
+        file: file,
+        isVideo: false,
+        fileSizeBytes: size,
+      );
+      if (previewResult == null || !mounted) return;
+
+      _setAttachmentUploading(true);
       final image = await decodeImageFromList(bytes);
       final name = result.name;
 
       try {
         final uri = await FirebaseChatCore.instance.uploadFile(
-          result.path,
+          previewResult.file.path,
           mimeType: 'image/jpeg',
-          customArgs: {'compress': true, 'compressionQuality': 70},
+          customArgs: {'compress': true, 'compressionQuality': 75},
         );
 
         final message = types.PartialImage(
@@ -174,7 +231,6 @@ class _ChatPageState extends State<ChatPage> {
         );
 
         FirebaseChatCore.instance.sendMessage(message, widget.room.id);
-        _setAttachmentUploading(false);
       } finally {
         _setAttachmentUploading(false);
       }
@@ -190,9 +246,13 @@ class _ChatPageState extends State<ChatPage> {
     }
 
     if (message is types.ImageMessage) {
-      ImagePreviewDialog.show(
+      ChatImageViewerPage.open(context, message.uri);
+      return;
+    }
+    if (message is types.VideoMessage) {
+      ChatVideoPlayerPage.open(
         context,
-        imageUrl: message.uri,
+        videoUrl: message.uri,
         title: message.name,
       );
       return;
@@ -340,7 +400,7 @@ class _ChatPageState extends State<ChatPage> {
                           child: AudioRecorderWidget(
                             onSendAudio: (p0) {
                               if (p0 == null) return;
-                              _handleSendAudioMessage(p0);
+                              _handleSendAudioMessage(p0, Duration.zero);
                               Navigator.pop(context);
                             },
                           ),
@@ -424,7 +484,7 @@ class _ChatPageState extends State<ChatPage> {
     );
   }
 
-  void _handleSendAudioMessage(File audio) async {
+  void _handleSendAudioMessage(File audio, Duration duration) async {
     _setAttachmentUploading(true);
     try {
       final name = '${DateTime.now().millisecondsSinceEpoch}.aac';
@@ -436,7 +496,7 @@ class _ChatPageState extends State<ChatPage> {
       final message = types.PartialAudio(
         size: audio.lengthSync(),
         uri: uri,
-        duration: const Duration(seconds: 0),
+        duration: duration,
         name: name,
       );
 
@@ -446,7 +506,6 @@ class _ChatPageState extends State<ChatPage> {
       } catch (e) {
         loggerObject.e('delete audio file $e');
       }
-      _setAttachmentUploading(false);
     } finally {
       _setAttachmentUploading(false);
     }
@@ -517,7 +576,17 @@ class _ChatPageState extends State<ChatPage> {
             width: isReadOnly ? .85.sw : .72.sw,
             child: ListTile(
               contentPadding: EdgeInsets.symmetric(horizontal: 6.w),
-              onTap: () => RoomInfoSheet.show(context, room: widget.room),
+              onTap: () => RoomInfoSheet.show(
+                context,
+                room: widget.room,
+                initialMuted: _isMuted,
+                onMuteChanged: (muted) {
+                  if (mounted) setState(() => _isMuted = muted);
+                },
+                onLeaveGroup: () {
+                  if (mounted) Navigator.of(context).pop();
+                },
+              ),
               leading: AppAvatar(
                 name: titleText,
                 imageUrl: imageUrl,
@@ -529,6 +598,15 @@ class _ChatPageState extends State<ChatPage> {
                 color: Colors.white,
                 fontWeight: FontWeight.bold,
                 maxLines: 1,
+                drawablePadding: 4.w,
+                drawableEnd: _isMuted
+                    ? ImageMultiType(
+                        url: Icons.notifications_off_outlined,
+                        color: Colors.white70,
+                        width: 15.r,
+                        height: 15.r,
+                      )
+                    : null,
               ),
               subtitle: DrawableText(
                 text: isGroup
@@ -962,22 +1040,51 @@ class _ChatPageState extends State<ChatPage> {
                 ],
               ),
             ),
-            customBottomWidget: isReadOnly ? const SizedBox() : null,
+            customBottomWidget: isReadOnly
+                ? const SizedBox()
+                : Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_replyingTo != null)
+                        ReplyPreviewBar(
+                          message: _replyingTo!,
+                          fallbackAuthorName: _resolveAuthorName(_replyingTo!),
+                          onCancel: () => setState(() => _replyingTo = null),
+                        ),
+                      ChatInputBar(
+                        onSendPressed: _handleSendPressed,
+                        onSendAudio: _handleSendAudioMessage,
+                        onAttachmentPressed: () => showModalBottomSheet<void>(
+                          context: context,
+                          backgroundColor: Colors.transparent,
+                          builder: (_) => ChatAttachmentSheet(
+                            onCameraTap: () {
+                              Navigator.pop(context);
+                              _handleImageSelection(source: ImageSource.camera);
+                            },
+                            onGalleryTap: () {
+                              Navigator.pop(context);
+                              _handleImageSelection(source: ImageSource.gallery);
+                            },
+                            onVideoTap: () {
+                              Navigator.pop(context);
+                              _handleVideoSelection();
+                            },
+                            onDocumentTap: () {
+                              Navigator.pop(context);
+                              _handleFileSelection();
+                            },
+                          ),
+                        ),
+                        isAttachmentUploading: _isAttachmentUploading,
+                        canSendMedia: true,
+                      ),
+                    ],
+                  ),
             user: isSpectator
                 ? (widget.room.users.firstOrNull ?? const types.User(id: '0'))
                 : const types.User(id: '0'),
               ),
-              if (!isReadOnly && _replyingTo != null)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 66.h,
-                  child: ReplyPreviewBar(
-                    message: _replyingTo!,
-                    fallbackAuthorName: _resolveAuthorName(_replyingTo!),
-                    onCancel: () => setState(() => _replyingTo = null),
-                  ),
-                ),
             ],
           ),
           );

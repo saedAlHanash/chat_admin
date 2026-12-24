@@ -17,11 +17,23 @@ class RoomInfoSheet extends StatefulWidget {
   const RoomInfoSheet({
     super.key,
     required this.room,
+    this.initialMuted = false,
+    this.onMuteChanged,
+    this.onLeaveGroup,
   });
 
   final types.Room room;
+  final bool initialMuted;
+  final ValueChanged<bool>? onMuteChanged;
+  final VoidCallback? onLeaveGroup;
 
-  static Future<void> show(BuildContext context, {required types.Room room}) {
+  static Future<void> show(
+    BuildContext context, {
+    required types.Room room,
+    bool initialMuted = false,
+    ValueChanged<bool>? onMuteChanged,
+    VoidCallback? onLeaveGroup,
+  }) {
     final groupCubit = context.read<GroupSessionRoomsCubit>();
     return showModalBottomSheet<void>(
       context: context,
@@ -29,7 +41,12 @@ class RoomInfoSheet extends StatefulWidget {
       backgroundColor: Colors.transparent,
       builder: (_) => BlocProvider.value(
         value: groupCubit,
-        child: RoomInfoSheet(room: room),
+        child: RoomInfoSheet(
+          room: room,
+          initialMuted: initialMuted,
+          onMuteChanged: onMuteChanged,
+          onLeaveGroup: onLeaveGroup,
+        ),
       ),
     );
   }
@@ -41,8 +58,77 @@ class RoomInfoSheet extends StatefulWidget {
 class _RoomInfoSheetState extends State<RoomInfoSheet> {
   String? _overrideImageUrl;
   bool _isUploadingImage = false;
+  late bool _isMuted;
 
   types.Room get room => widget.room;
+
+  @override
+  void initState() {
+    super.initState();
+    _isMuted = widget.initialMuted;
+    FirebaseChatCore.instance.isRoomMuted(room.id).then((val) {
+      if (mounted) setState(() => _isMuted = val);
+    });
+  }
+
+  Future<void> _toggleRoomMute() async {
+    final muted = await FirebaseChatCore.instance.toggleRoomMute(room.id);
+    if (!mounted) return;
+    setState(() => _isMuted = muted);
+    widget.onMuteChanged?.call(muted);
+    NoteMessage.showSuccessSnackBar(
+      context: context,
+      message: muted ? 'تم كتم إشعارات المحادثة' : 'تم إلغاء كتم إشعارات المحادثة',
+    );
+  }
+
+  Future<void> _confirmLeaveGroup() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18.r)),
+        title: DrawableText(
+          text: 'مغادرة المجموعة',
+          size: 16.sp,
+          fontWeight: FontWeight.bold,
+        ),
+        content: DrawableText(
+          text: 'هل أنت متأكد من مغادرة هذه المجموعة؟',
+          size: 13.5.sp,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: DrawableText(
+              text: 'إلغاء',
+              color: Colors.grey[700]!,
+              size: 13.sp,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: DrawableText(
+              text: 'مغادرة',
+              color: AppColorManager.red,
+              size: 13.sp,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    await FirebaseChatCore.instance.leaveGroup(room.id);
+    if (!mounted) return;
+    Navigator.of(context).pop();
+    NoteMessage.showSuccessSnackBar(
+      context: context,
+      message: 'تمت مغادرة المجموعة بنجاح',
+    );
+    widget.onLeaveGroup?.call();
+  }
 
   Future<void> _pickAndUploadGroupImage() async {
     if (_isUploadingImage) return;
@@ -328,12 +414,97 @@ class _RoomInfoSheetState extends State<RoomInfoSheet> {
                         value: room.id,
                       ),
                     ],
+                    14.verticalSpace,
+                    _buildRoomActionsSection(isGroup: isGroup),
                   ],
                 ),
               ),
             ),
           ),
         ),
+    );
+  }
+
+  Widget _buildRoomActionsSection({required bool isGroup}) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14.r),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        children: [
+          ListTile(
+            onTap: _toggleRoomMute,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14.r)),
+            leading: Container(
+              width: 36.r,
+              height: 36.r,
+              decoration: BoxDecoration(
+                color: _isMuted
+                    ? AppColorManager.mainColor.withValues(alpha: 0.12)
+                    : const Color(0xFFF1F5F9),
+                borderRadius: BorderRadius.circular(10.r),
+              ),
+              alignment: Alignment.center,
+              child: ImageMultiType(
+                url: _isMuted
+                    ? Icons.notifications_active_outlined
+                    : Icons.notifications_off_outlined,
+                width: 20.r,
+                height: 20.r,
+                color: _isMuted ? AppColorManager.mainColor : const Color(0xFF475569),
+              ),
+            ),
+            title: DrawableText(
+              text: _isMuted ? 'إلغاء كتم الإشعارات' : 'كتم الإشعارات',
+              size: 13.5.sp,
+              fontWeight: FontWeight.w600,
+              color: const Color(0xFF1E293B),
+            ),
+            trailing: ImageMultiType(
+              url: Icons.chevron_right_rounded,
+              width: 20.r,
+              height: 20.r,
+              color: const Color(0xFF94A3B8),
+            ),
+          ),
+          if (isGroup) ...[
+            const Divider(height: 1, indent: 16, endIndent: 16),
+            ListTile(
+              onTap: _confirmLeaveGroup,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14.r)),
+              leading: Container(
+                width: 36.r,
+                height: 36.r,
+                decoration: BoxDecoration(
+                  color: AppColorManager.red.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(10.r),
+                ),
+                alignment: Alignment.center,
+                child: ImageMultiType(
+                  url: Icons.exit_to_app_rounded,
+                  width: 20.r,
+                  height: 20.r,
+                  color: AppColorManager.red,
+                ),
+              ),
+              title: DrawableText(
+                text: 'مغادرة المجموعة',
+                size: 13.5.sp,
+                fontWeight: FontWeight.w600,
+                color: AppColorManager.red,
+              ),
+              trailing: ImageMultiType(
+                url: Icons.chevron_right_rounded,
+                width: 20.r,
+                height: 20.r,
+                color: AppColorManager.red.withValues(alpha: 0.6),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 

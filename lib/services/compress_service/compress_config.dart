@@ -22,13 +22,30 @@ class ImageCompressConfig extends CompressConfig {
   }) : super(quality: quality, format: format);
 }
 
+enum VideoCompressionLevel {
+  low(estimatedRatio: 0.22, qualityValue: 40),
+  medium(estimatedRatio: 0.35, qualityValue: 65),
+  high(estimatedRatio: 0.60, qualityValue: 85);
+
+  const VideoCompressionLevel({
+    required this.estimatedRatio,
+    required this.qualityValue,
+  });
+
+  /// Approximate output size ratio relative to original mobile camera video.
+  final double estimatedRatio;
+  final int qualityValue;
+}
+
 class VideoCompressConfig extends CompressConfig {
   final bool includeAudio;
   final String frameRate;
+  final VideoCompressionLevel level;
 
   const VideoCompressConfig({
-    int quality = 80,
+    int quality = 65,
     this.includeAudio = true,
     this.frameRate = '30',
+    this.level = .medium,
   }) : super(quality: quality);
 }

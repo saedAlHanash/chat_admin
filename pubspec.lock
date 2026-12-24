@@ -110,7 +110,7 @@ packages:
     description:
       path: "."
       ref: HEAD
-      resolved-ref: "65f8d8e70f6870dced37ffd8d01e6521ab81f868"
+      resolved-ref: "28884b2739615bd49e69cb4ad5f115763a281b0a"
       url: "https://github.com/saedAlHanash/chat_lib"
     source: git
     version: "0.0.1"
@@ -1407,6 +1407,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.4.3"
+  video_compress:
+    dependency: "direct main"
+    description:
+      name: video_compress
+      sha256: "31bc5cdb9a02ba666456e5e1907393c28e6e0e972980d7d8d619a7beda0d4f20"
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.1.4"
   visibility_detector:
     dependency: transitive
     description:
