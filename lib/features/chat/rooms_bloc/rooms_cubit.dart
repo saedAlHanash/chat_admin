@@ -58,9 +58,20 @@ class RoomsCubit extends MCubit<RoomsInitial> {
     filtered.removeWhere((e) => e.isDeleted || e.users.isEmpty || e.users.any((ee) => ee.id == '-1'));
 
     if (state.search.isNotEmpty) {
-      filtered.removeWhere(
-        (room) => !(room.usersName.toLowerCase().contains(state.search.toLowerCase())),
-      );
+      final q = state.search.trim().toLowerCase();
+      filtered.removeWhere((room) {
+        final matchNames = room.usersName.toLowerCase().contains(q);
+        final matchUsers = room.users.any(
+          (u) =>
+              u.name.toLowerCase().contains(q) ||
+              u.email.toLowerCase().contains(q) ||
+              u.id.toLowerCase().contains(q),
+        );
+        final lastMsg = room.lastMessages?.firstOrNull;
+        final matchLastMessage = lastMsg is types.TextMessage &&
+            lastMsg.text.toLowerCase().contains(q);
+        return !(matchNames || matchUsers || matchLastMessage);
+      });
     }
 
     // Sort by updatedAt descending
@@ -72,10 +83,9 @@ class RoomsCubit extends MCubit<RoomsInitial> {
     // Others' rooms (othersRooms): conversations between trainers & users
     var othersRooms = filtered.where((e) => !e.users.any((u) => u.id == '0')).toList();
 
-    // Apply local filter (All vs Unread)
+    // Apply local filter (All vs Unread) for Support rooms only
     if (state.filterType == RoomFilterType.unread) {
       myRooms = myRooms.where((e) => e.isNotRead).toList();
-      othersRooms = othersRooms.where((e) => e.isNotRead).toList();
     }
 
     emit(

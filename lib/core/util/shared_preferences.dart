@@ -16,6 +16,34 @@ class AppSharedPreference {
   static const _lang = '14';
 
   static const _isLoginToChatApp = '21';
+  static const _quickReplies = 'quick_replies_v1';
+  static const _isDarkMode = 'is_dark_mode_v1';
+
+  static bool get isDarkMode => _prefs.getBool(_isDarkMode) ?? false;
+
+  static Future<void> saveDarkMode(bool value) async {
+    await _prefs.setBool(_isDarkMode, value);
+  }
+
+  static const List<String> defaultQuickReplies = [
+    'أهلاً بك! كيف يمكنني مساعدتك اليوم؟',
+    'شكراً لتواصلك معنا، تم استلام رسالتك وجارٍ مراجعة المشكلة حالياً.',
+    'تم حل المشكلة بنجاح، يرجى إعادة المحاولة وإخبارنا بالنتيجة.',
+    'يرجى تزويدنا بصورة للمشكلة أو رقم الحساب حتى نتمكن من مساعدتك بشكل أسرع.',
+    'هل تحتاج لأي مساعدة أخرى؟ يسعدنا خدمتك دائماً.',
+  ];
+
+  static List<String> getQuickReplies() {
+    final stored = _prefs.getStringList(_quickReplies);
+    if (stored == null || stored.isEmpty) {
+      return List<String>.from(defaultQuickReplies);
+    }
+    return stored;
+  }
+
+  static Future<void> saveQuickReplies(List<String> replies) async {
+    await _prefs.setStringList(_quickReplies, replies);
+  }
 
   static cashLoginToChatApp(bool b) {
     _prefs.setBool(_isLoginToChatApp, b);
@@ -133,5 +161,5 @@ class AppSharedPreference {
     _prefs.setString(_lang, langCode);
   }
 
-  static String get getLocal => _prefs.getString(_lang) ?? 'en';
+  static String get getLocal => _prefs.getString(_lang) ?? 'ar';
 }

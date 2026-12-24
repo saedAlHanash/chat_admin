@@ -21,43 +21,59 @@ MaterialColor primarySwatch = const MaterialColor(0xFF6340D6, {
 Color lightBackgroundColor = const Color(0xFF6340D6);
 Color darkGrey = const Color(0xFF9D9D9D);
 Color lightGray = const Color(0xFFF3F3F3);
-ThemeData lightTheme = ThemeData(
-    //fontFamily: 'Roboto',
-    primaryColor: primarySwatch,
-    scaffoldBackgroundColor: Colors.white,
-    cardColor: primarySwatch,
-    shadowColor: Colors.grey.withValues(alpha: 0.3),
-    useMaterial3: true,
-    appBarTheme: AppBarTheme(
-        elevation: 0.0,
-        actionsIconTheme: const IconThemeData(
-          color: Colors.white,
-        ),
-        iconTheme: const IconThemeData(
-          color: Colors.white,
-        ),
-        foregroundColor: Colors.white,
-        backgroundColor: lightBackgroundColor),
-    colorScheme: ColorScheme.fromSwatch(primarySwatch: primarySwatch)
-        .copyWith(secondary: const Color(0xFF54BECA))
-        .copyWith(surface: lightBackgroundColor.withValues(alpha: 0.75)));
 
-ThemeData darkTheme = ThemeData(
-    //fontFamily: 'Roboto',
-    primaryColor: primarySwatch,
-    scaffoldBackgroundColor: const Color(0xFF2B2B2B),
-    unselectedWidgetColor: primarySwatch,
-    cardColor: primarySwatch,
-    shadowColor: Colors.white.withValues(alpha: 0.1),
-    appBarTheme: const AppBarTheme(
-      elevation: 0.0,
-      foregroundColor: Colors.white,
-      backgroundColor:
-          Color(0xFF2B2B2B), //lightBackgroundColor.withValues(alpha:0.75),
-    ),
-    colorScheme: ColorScheme.fromSwatch(primarySwatch: primarySwatch)
-        .copyWith(
-          secondary: Colors.black.withValues(alpha: 0.5),
-          brightness: Brightness.dark,
-        )
-        .copyWith(surface: lightBackgroundColor.withValues(alpha: 0.75)));
+ThemeData get lightTheme => ThemeData(
+      fontFamily: 'Almarai',
+      brightness: Brightness.light,
+      primaryColor: AppColorManager.mainColor,
+      scaffoldBackgroundColor: const Color(0xFFF2F3F7),
+      cardColor: Colors.white,
+      dividerColor: const Color(0xFFE5E7EB),
+      shadowColor: const Color(0x1F1E1B4B),
+      useMaterial3: true,
+      appBarTheme: const AppBarTheme(
+        elevation: 0.0,
+        actionsIconTheme: IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(color: Colors.white),
+        foregroundColor: Colors.white,
+        backgroundColor: AppColorManager.mainColor,
+      ),
+      colorScheme: const ColorScheme.light(
+        primary: AppColorManager.mainColor,
+        secondary: Color(0xFF54BECA),
+        surface: Colors.white,
+        surfaceContainerHighest: Color(0xFFF1F5F9),
+        onSurface: Color(0xFF1E1B4B),
+        onSurfaceVariant: Color(0xFF64748B),
+        outlineVariant: Color(0x0E000000),
+        error: Color(0xFFEF4444),
+      ),
+    );
+
+ThemeData get darkTheme => ThemeData(
+      fontFamily: 'Almarai',
+      brightness: Brightness.dark,
+      primaryColor: const Color(0xFF9F8BFF),
+      scaffoldBackgroundColor: const Color(0xFF0F1117),
+      cardColor: const Color(0xFF181B25),
+      dividerColor: const Color(0xFF262B3A),
+      shadowColor: const Color(0x59000000),
+      useMaterial3: true,
+      appBarTheme: const AppBarTheme(
+        elevation: 0.0,
+        actionsIconTheme: IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(color: Colors.white),
+        foregroundColor: Colors.white,
+        backgroundColor: Color(0xFF151822),
+      ),
+      colorScheme: const ColorScheme.dark(
+        primary: Color(0xFF9F8BFF),
+        secondary: Color(0xFF54BECA),
+        surface: Color(0xFF181B25),
+        surfaceContainerHighest: Color(0xFF222736),
+        onSurface: Color(0xFFF1F5F9),
+        onSurfaceVariant: Color(0xFF94A3B8),
+        outlineVariant: Color(0x12FFFFFF),
+        error: Color(0xFFEF4444),
+      ),
+    );
