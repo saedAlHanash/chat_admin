@@ -964,20 +964,41 @@ class _RoomsFilterChipsWidget extends StatelessWidget {
 
         return Padding(
           padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 4.h),
-          child: Row(
-            children: [
-              _buildChip(
-                label: 'الكل',
-                isSelected: currentFilter == RoomFilterType.all,
-                onTap: () => context.read<RoomsCubit>().setFilter(RoomFilterType.all),
-              ),
-              8.horizontalSpace,
-              _buildChip(
-                label: unreadLabel,
-                isSelected: currentFilter == RoomFilterType.unread,
-                onTap: () => context.read<RoomsCubit>().setFilter(RoomFilterType.unread),
-              ),
-            ],
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _buildChip(
+                  label: 'الكل',
+                  isSelected: currentFilter == RoomFilterType.all,
+                  onTap: () => context.read<RoomsCubit>().setFilter(RoomFilterType.all),
+                ),
+                8.horizontalSpace,
+                _buildChip(
+                  label: unreadLabel,
+                  isSelected: currentFilter == RoomFilterType.unread,
+                  onTap: () => context.read<RoomsCubit>().setFilter(RoomFilterType.unread),
+                ),
+                8.horizontalSpace,
+                _buildChip(
+                  label: 'المقروءة',
+                  isSelected: currentFilter == RoomFilterType.read,
+                  onTap: () => context.read<RoomsCubit>().setFilter(RoomFilterType.read),
+                ),
+                8.horizontalSpace,
+                _buildChip(
+                  label: 'المجموعات',
+                  isSelected: currentFilter == RoomFilterType.groups,
+                  onTap: () => context.read<RoomsCubit>().setFilter(RoomFilterType.groups),
+                ),
+                8.horizontalSpace,
+                _buildChip(
+                  label: 'فردية',
+                  isSelected: currentFilter == RoomFilterType.direct,
+                  onTap: () => context.read<RoomsCubit>().setFilter(RoomFilterType.direct),
+                ),
+              ],
+            ),
           ),
         );
       },

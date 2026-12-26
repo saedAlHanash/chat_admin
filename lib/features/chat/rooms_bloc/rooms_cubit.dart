@@ -83,9 +83,26 @@ class RoomsCubit extends MCubit<RoomsInitial> {
     // Others' rooms (othersRooms): conversations between trainers & users
     var othersRooms = filtered.where((e) => !e.users.any((u) => u.id == '0')).toList();
 
-    // Apply local filter (All vs Unread) for Support rooms only
-    if (state.filterType == RoomFilterType.unread) {
-      myRooms = myRooms.where((e) => e.isNotRead).toList();
+    // Apply local filter for both Support and Monitored rooms
+    switch (state.filterType) {
+      case RoomFilterType.all:
+        break;
+      case RoomFilterType.unread:
+        myRooms = myRooms.where((e) => e.isNotRead).toList();
+        othersRooms = othersRooms.where((e) => e.isAdminUnread).toList();
+        break;
+      case RoomFilterType.read:
+        myRooms = myRooms.where((e) => !e.isNotRead).toList();
+        othersRooms = othersRooms.where((e) => e.isAdminRead).toList();
+        break;
+      case RoomFilterType.groups:
+        myRooms = myRooms.where((e) => e.isGroup).toList();
+        othersRooms = othersRooms.where((e) => e.isGroup).toList();
+        break;
+      case RoomFilterType.direct:
+        myRooms = myRooms.where((e) => e.isDirect).toList();
+        othersRooms = othersRooms.where((e) => e.isDirect).toList();
+        break;
     }
 
     emit(
@@ -102,6 +119,22 @@ class RoomsCubit extends MCubit<RoomsInitial> {
     if (state.filterType == filterType) return;
     emit(state.copyWith(filterType: filterType));
     processAndEmitRooms();
+  }
+
+  /// Marks a monitored/spectator room as read by the admin using a single
+  /// Firestore write (`metadata.adminLastReadAt`). Skips the write entirely
+  /// if the room is already read by the admin.
+  Future<void> markMonitoredRoomAsRead(types.Room room) async {
+    if (room.isSupport || !room.isAdminUnread) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    try {
+      await FirebaseFirestore.instance
+          .collection(FirebaseChatCore.instance.config.roomsCollectionName)
+          .doc(room.id)
+          .update({'metadata.adminLastReadAt': now});
+    } catch (e) {
+      loggerObject.e('markMonitoredRoomAsRead error: ${room.id} - $e');
+    }
   }
 
   types.Room? findRoomById(String roomId) {

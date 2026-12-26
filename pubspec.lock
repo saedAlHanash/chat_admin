@@ -108,11 +108,9 @@ packages:
   chat_lib:
     dependency: "direct main"
     description:
-      path: "."
-      ref: HEAD
-      resolved-ref: "28884b2739615bd49e69cb4ad5f115763a281b0a"
-      url: "https://github.com/saedAlHanash/chat_lib"
-    source: git
+      path: "../chat_lib"
+      relative: true
+    source: path
     version: "0.0.1"
   clock:
     dependency: transitive

@@ -3,6 +3,33 @@ part of 'rooms_cubit.dart';
 enum RoomFilterType {
   all,
   unread,
+  read,
+  groups,
+  direct,
+}
+
+extension AdminRoomReadExt on types.Room {
+  int get adminLastReadAt {
+    final value = metadata?['adminLastReadAt'];
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return 0;
+  }
+
+  int get lastActivityAt {
+    final lastMsgAt = lastMessages?.firstOrNull?.createdAt;
+    if (lastMsgAt != null && lastMsgAt > 0) return lastMsgAt;
+    return updatedAt ?? 0;
+  }
+
+  bool get isAdminUnread {
+    if (isSupport) return isNotRead;
+    final lastAt = lastActivityAt;
+    if (lastAt == 0) return false;
+    return adminLastReadAt < lastAt;
+  }
+
+  bool get isAdminRead => !isAdminUnread;
 }
 
 class RoomsInitial extends AbstractState<List<types.Room>> {
@@ -56,6 +83,10 @@ class RoomsInitial extends AbstractState<List<types.Room>> {
 
   int get unreadCount {
     return myRooms.where((e) => e.isNotRead).length;
+  }
+
+  int get othersUnreadCount {
+    return othersRooms.where((e) => e.isAdminUnread).length;
   }
 
   RoomsInitial copyWith({

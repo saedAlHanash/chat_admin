@@ -30,6 +30,7 @@ import 'ui/widgets/message_actions_popup.dart';
 import 'ui/widgets/quick_replies_sheet.dart';
 import 'ui/widgets/reply_widgets.dart';
 import 'ui/widgets/room_info_sheet.dart';
+import 'rooms_bloc/rooms_cubit.dart';
 import 'ui/widgets/whatsapp_voice_message_widget.dart';
 import '../../core/util/my_style.dart';
 import '../../core/util/snack_bar_message.dart';
@@ -95,6 +96,9 @@ class _ChatPageState extends State<ChatPage> {
 
     _messagesCubit = context.read<MessagesCubit>();
     _messagesSessionId = _messagesCubit.getChatRoomMessage(widget.room);
+    if (!widget.room.isSupport) {
+      context.read<RoomsCubit>().markMonitoredRoomAsRead(widget.room);
+    }
     FirebaseChatCore.instance.isRoomMuted(widget.room.id).then((val) {
       if (mounted) setState(() => _isMuted = val);
     });
@@ -566,7 +570,7 @@ class _ChatPageState extends State<ChatPage> {
     final incomingTextColor = colors.onSurface;
     final inputBgColor = theme.cardColor;
     final inputFillColor = colors.surfaceContainerHighest;
-    final isReadOnly = isGroup || !widget.room.isSupport;
+    final isReadOnly = !isGroup && !widget.room.isSupport;
     final isSpectator = !isGroup && !widget.room.isSupport;
 
     return Scaffold(
