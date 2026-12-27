@@ -532,8 +532,17 @@ class HomeScreenState extends State<HomeScreen> {
       );
     }
 
-    return ListView.separated(
-      padding: EdgeInsets.fromLTRB(14.w, 6.h, 14.w, 108.h),
+    return Column(
+      children: [
+        _RoomsFilterChipsWidget(
+          isDark: Theme.of(context).brightness == Brightness.dark,
+          cardColor: cardColor,
+          textSub: textPrimary.withValues(alpha: 0.7),
+          accent: accent,
+        ),
+        Expanded(
+          child: ListView.separated(
+            padding: EdgeInsets.fromLTRB(14.w, 6.h, 14.w, 108.h),
       itemCount: state.othersRooms.length,
       separatorBuilder: (_, _) => 8.verticalSpace,
       itemBuilder: (context, index) {
@@ -630,6 +639,17 @@ class HomeScreenState extends State<HomeScreen> {
                               6.horizontalSpace,
                               ChatTimestampWidget(timestamp: room.updatedAt),
                             ],
+                            if (room.isAdminUnread) ...[
+                              6.horizontalSpace,
+                              Container(
+                                width: 8.r,
+                                height: 8.r,
+                                decoration: BoxDecoration(
+                                  color: accent,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                         3.verticalSpace,
@@ -644,6 +664,9 @@ class HomeScreenState extends State<HomeScreen> {
           ),
         );
       },
+          ),
+        ),
+      ],
     );
   }
 
@@ -666,8 +689,17 @@ class HomeScreenState extends State<HomeScreen> {
       );
     }
 
-    return ListView.separated(
-      padding: EdgeInsets.fromLTRB(14.w, 6.h, 14.w, 108.h),
+    return Column(
+      children: [
+        _RoomsFilterChipsWidget(
+          isDark: Theme.of(context).brightness == Brightness.dark,
+          cardColor: cardColor,
+          textSub: textPrimary.withValues(alpha: 0.7),
+          accent: accent,
+        ),
+        Expanded(
+          child: ListView.separated(
+            padding: EdgeInsets.fromLTRB(14.w, 6.h, 14.w, 108.h),
       itemCount: state.result.length,
       separatorBuilder: (_, _) => 8.verticalSpace,
       itemBuilder: (context, index) {
@@ -741,6 +773,9 @@ class HomeScreenState extends State<HomeScreen> {
           ),
         );
       },
+          ),
+        ),
+      ],
     );
   }
 
@@ -765,8 +800,17 @@ class HomeScreenState extends State<HomeScreen> {
       );
     }
 
-    return ListView.separated(
-      padding: EdgeInsets.fromLTRB(14.w, 6.h, 14.w, 108.h),
+    return Column(
+      children: [
+        _RoomsFilterChipsWidget(
+          isDark: Theme.of(context).brightness == Brightness.dark,
+          cardColor: cardColor,
+          textSub: textPrimary.withValues(alpha: 0.7),
+          accent: accent,
+        ),
+        Expanded(
+          child: ListView.separated(
+            padding: EdgeInsets.fromLTRB(14.w, 6.h, 14.w, 108.h),
       itemCount: users.length,
       separatorBuilder: (_, _) => 8.verticalSpace,
       itemBuilder: (_, i) {
@@ -847,6 +891,9 @@ class HomeScreenState extends State<HomeScreen> {
           ),
         );
       },
+          ),
+        ),
+      ],
     );
   }
 }
