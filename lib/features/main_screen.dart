@@ -639,22 +639,16 @@ class HomeScreenState extends State<HomeScreen> {
                               6.horizontalSpace,
                               ChatTimestampWidget(timestamp: room.updatedAt),
                             ],
-                            if (room.isAdminUnread) ...[
-                              6.horizontalSpace,
-                              Container(
-                                width: 8.r,
-                                height: 8.r,
-                                decoration: BoxDecoration(
-                                  color: accent,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                            ],
                           ],
                         ),
                         3.verticalSpace,
                         if (room.lastMessages?.firstOrNull != null)
-                          room.lastMessages!.first.latestMessage(room),
+                          room.isAdminUnread
+                              ? room.lastMessages!.first.latestMessage(room)
+                              : Opacity(
+                                  opacity: 0.65,
+                                  child: room.lastMessages!.first.latestMessage(room),
+                                ),
                       ],
                     ),
                   ),
@@ -739,7 +733,12 @@ class HomeScreenState extends State<HomeScreen> {
                         ),
                         3.verticalSpace,
                         if (room.lastMessages?.firstOrNull != null)
-                          room.lastMessages!.first.latestMessage(room),
+                          room.isAdminUnread
+                              ? room.lastMessages!.first.latestMessage(room)
+                              : Opacity(
+                                  opacity: 0.65,
+                                  child: room.lastMessages!.first.latestMessage(room),
+                                ),
                       ],
                     ),
                   ),
@@ -1031,18 +1030,6 @@ class _RoomsFilterChipsWidget extends StatelessWidget {
                   label: 'المقروءة',
                   isSelected: currentFilter == RoomFilterType.read,
                   onTap: () => context.read<RoomsCubit>().setFilter(RoomFilterType.read),
-                ),
-                8.horizontalSpace,
-                _buildChip(
-                  label: 'المجموعات',
-                  isSelected: currentFilter == RoomFilterType.groups,
-                  onTap: () => context.read<RoomsCubit>().setFilter(RoomFilterType.groups),
-                ),
-                8.horizontalSpace,
-                _buildChip(
-                  label: 'فردية',
-                  isSelected: currentFilter == RoomFilterType.direct,
-                  onTap: () => context.read<RoomsCubit>().setFilter(RoomFilterType.direct),
                 ),
               ],
             ),
