@@ -30,6 +30,7 @@ import 'ui/widgets/message_actions_popup.dart';
 import 'ui/widgets/quick_replies_sheet.dart';
 import 'ui/widgets/reply_widgets.dart';
 import 'ui/widgets/room_info_sheet.dart';
+import 'group_session_bloc/group_session_rooms_cubit.dart';
 import 'rooms_bloc/rooms_cubit.dart';
 import 'ui/widgets/whatsapp_voice_message_widget.dart';
 import '../../core/util/my_style.dart';
@@ -96,7 +97,9 @@ class _ChatPageState extends State<ChatPage> {
 
     _messagesCubit = context.read<MessagesCubit>();
     _messagesSessionId = _messagesCubit.getChatRoomMessage(widget.room);
-    if (!widget.room.isSupport) {
+    if (isGroup) {
+      context.read<GroupSessionRoomsCubit>().markGroupRoomAsRead(widget.room);
+    } else if (!widget.room.isSupport) {
       context.read<RoomsCubit>().markMonitoredRoomAsRead(widget.room);
     }
     FirebaseChatCore.instance.isRoomMuted(widget.room.id).then((val) {

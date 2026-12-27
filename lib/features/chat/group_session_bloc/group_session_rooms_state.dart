@@ -3,6 +3,8 @@ part of 'group_session_rooms_cubit.dart';
 class GroupSessionRoomsInitial extends AbstractState<List<types.Room>> {
   final StreamSubscription? stream;
   final String search;
+  final RoomFilterType filterType;
+  final int unreadCount;
 
   const GroupSessionRoomsInitial({
     required super.result,
@@ -11,6 +13,8 @@ class GroupSessionRoomsInitial extends AbstractState<List<types.Room>> {
     super.error,
     this.stream,
     this.search = '',
+    this.filterType = RoomFilterType.all,
+    this.unreadCount = 0,
   });
 
   @override
@@ -19,6 +23,8 @@ class GroupSessionRoomsInitial extends AbstractState<List<types.Room>> {
         error,
         result,
         search,
+        filterType,
+        unreadCount,
         if (request != null) request,
         if (stream != null) stream,
       ];
@@ -26,6 +32,8 @@ class GroupSessionRoomsInitial extends AbstractState<List<types.Room>> {
   factory GroupSessionRoomsInitial.initial() {
     return const GroupSessionRoomsInitial(
       result: [],
+      filterType: RoomFilterType.all,
+      unreadCount: 0,
       statuses: CubitStatuses.init,
     );
   }
@@ -35,6 +43,8 @@ class GroupSessionRoomsInitial extends AbstractState<List<types.Room>> {
     List<types.Room>? result,
     String? error,
     String? search,
+    RoomFilterType? filterType,
+    int? unreadCount,
     StreamSubscription? stream,
   }) {
     return GroupSessionRoomsInitial(
@@ -42,6 +52,8 @@ class GroupSessionRoomsInitial extends AbstractState<List<types.Room>> {
       result: result ?? this.result,
       error: error ?? this.error,
       search: search ?? this.search,
+      filterType: filterType ?? this.filterType,
+      unreadCount: unreadCount ?? this.unreadCount,
       stream: stream ?? this.stream,
     );
   }

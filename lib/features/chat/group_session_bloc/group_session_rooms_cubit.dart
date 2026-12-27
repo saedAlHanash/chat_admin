@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:chat_lib/chat_lib.dart';
 import 'package:chat_lib/chat_lib.dart' as types;
 import 'package:collection/collection.dart';
 import 'package:fitness_admin_chat/core/api_manager/api_service.dart';
 import 'package:fitness_admin_chat/core/error/error_manager.dart';
+import 'package:fitness_admin_chat/features/chat/rooms_bloc/rooms_cubit.dart';
 import 'package:fitness_admin_chat/services/files_service/upload_imagekit.dart';
 import 'package:m_cubit/m_cubit.dart';
 
@@ -69,9 +71,114 @@ class GroupSessionRoomsCubit extends MCubit<GroupSessionRoomsInitial> {
       });
     }
 
+    final unreadCount = filtered.where((e) => e.isAdminUnread).length;
+
+    switch (state.filterType) {
+      case RoomFilterType.all:
+      case RoomFilterType.groups:
+      case RoomFilterType.direct:
+        break;
+      case RoomFilterType.unread:
+        filtered = filtered.where((e) => e.isAdminUnread).toList();
+        break;
+      case RoomFilterType.read:
+        filtered = filtered.where((e) => e.isAdminRead).toList();
+        break;
+    }
+
     filtered.sort((a, b) => (b.updatedAt ?? 0).compareTo(a.updatedAt ?? 0));
 
-    emit(state.copyWith(result: filtered, statuses: CubitStatuses.done));
+    emit(
+      state.copyWith(
+        result: filtered,
+        unreadCount: unreadCount,
+        statuses: CubitStatuses.done,
+      ),
+    );
+  }
+
+  void setFilter(RoomFilterType filterType) {
+    if (state.filterType == filterType) return;
+    emit(state.copyWith(filterType: filterType));
+    processAndEmitRooms();
+  }
+
+  /// Marks a single group room as read by the admin using a single
+  /// Firestore write (`metadata.adminLastReadAt`).
+  Future<void> markGroupRoomAsRead(types.Room room) async {
+    if (!room.isAdminUnread) return;
+    final readAt = math.max(DateTime.now().millisecondsSinceEpoch, room.lastActivityAt);
+    final updatedMetadata = Map<String, dynamic>.from(room.metadata ?? {});
+    updatedMetadata['adminLastReadAt'] = readAt;
+    final updatedRoom = room.copyWith(metadata: updatedMetadata);
+
+    updateRoom(updatedRoom);
+    await ChatCacheManager.instance.saveGroupRoom(
+      updatedRoom,
+      userId: ChatCacheBoxes.allGroupRoomsKey,
+    );
+
+    final collection = FirebaseChatCore.instance.config.groupSessionRoomsCollection;
+    try {
+      await FirebaseFirestore.instance
+          .collection(collection)
+          .doc(room.id)
+          .update({'metadata.adminLastReadAt': readAt});
+    } catch (e) {
+      loggerObject.e('markGroupRoomAsRead error: ${room.id} - $e');
+    }
+  }
+
+  /// Marks all unread group rooms as read by the admin using batched writes.
+  Future<int> markAllGroupRoomsAsRead() async {
+    final unreadRooms = _rawRooms.where((r) => !r.isDeleted && r.isAdminUnread).toList();
+    if (unreadRooms.isEmpty) return 0;
+
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final updatedRooms = <types.Room>[];
+
+    for (final room in unreadRooms) {
+      final readAt = math.max(now, room.lastActivityAt);
+      final updatedMetadata = Map<String, dynamic>.from(room.metadata ?? {});
+      updatedMetadata['adminLastReadAt'] = readAt;
+      final updatedRoom = room.copyWith(metadata: updatedMetadata);
+
+      final index = _rawRooms.indexWhere((e) => e.id == room.id);
+      if (index != -1) {
+        _rawRooms[index] = updatedRoom;
+      }
+      updatedRooms.add(updatedRoom);
+    }
+
+    await processAndEmitRooms();
+
+    for (final updatedRoom in updatedRooms) {
+      await ChatCacheManager.instance.saveGroupRoom(
+        updatedRoom,
+        userId: ChatCacheBoxes.allGroupRoomsKey,
+      );
+    }
+
+    final collection = FirebaseChatCore.instance.config.groupSessionRoomsCollection;
+    const chunkSize = 400;
+    try {
+      for (var i = 0; i < updatedRooms.length; i += chunkSize) {
+        final batch = FirebaseFirestore.instance.batch();
+        final end = math.min(i + chunkSize, updatedRooms.length);
+        for (var j = i; j < end; j++) {
+          final room = updatedRooms[j];
+          batch.update(
+            FirebaseFirestore.instance.collection(collection).doc(room.id),
+            {'metadata.adminLastReadAt': room.adminLastReadAt},
+          );
+        }
+        await batch.commit();
+      }
+    } catch (e) {
+      loggerObject.e('markAllGroupRoomsAsRead error: $e');
+    }
+
+    return updatedRooms.length;
   }
 
   types.Room? findRoomById(String roomId) {

@@ -84,6 +84,8 @@ class RoomsCubit extends MCubit<RoomsInitial> {
     // Others' rooms (othersRooms): conversations between trainers & users
     var othersRooms = filtered.where((e) => !e.users.any((u) => u.id == '0')).toList();
 
+    final totalOthersUnreadCount = othersRooms.where((e) => e.isAdminUnread).length;
+
     // Apply local filter for both Support and Monitored rooms
     switch (state.filterType) {
       case RoomFilterType.all:
@@ -111,6 +113,7 @@ class RoomsCubit extends MCubit<RoomsInitial> {
         result: filtered,
         myRooms: myRooms,
         othersRooms: othersRooms,
+        totalOthersUnreadCount: totalOthersUnreadCount,
         statuses: CubitStatuses.done,
       ),
     );
@@ -158,6 +161,78 @@ class RoomsCubit extends MCubit<RoomsInitial> {
     } catch (e) {
       loggerObject.e('markMonitoredRoomAsRead error: ${room.id} - $e');
     }
+  }
+
+  /// Marks all unread monitored/spectator rooms as read by the admin using
+  /// batched Firestore writes (`metadata.adminLastReadAt`).
+  Future<int> markAllMonitoredRoomsAsRead() async {
+    final unreadRooms = _rawRooms
+        .where(
+          (r) =>
+              !r.isDeleted &&
+              r.users.isNotEmpty &&
+              !r.users.any((u) => u.id == '-1') &&
+              !r.isSupport &&
+              r.isAdminUnread,
+        )
+        .toList();
+    if (unreadRooms.isEmpty) return 0;
+
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final updatedRooms = <types.Room>[];
+
+    for (final room in unreadRooms) {
+      final readAt = math.max(now, room.lastActivityAt);
+      final updatedMetadata = Map<String, dynamic>.from(room.metadata ?? {});
+      updatedMetadata['adminLastReadAt'] = readAt;
+      final updatedRoom = room.copyWith(metadata: updatedMetadata);
+
+      final index = _rawRooms.indexWhere((e) => e.id == room.id);
+      if (index != -1) {
+        _rawRooms[index] = updatedRoom;
+      }
+      updatedRooms.add(updatedRoom);
+    }
+
+    await processAndEmitRooms();
+
+    for (final updatedRoom in updatedRooms) {
+      if (updatedRoom.isGroup) {
+        await ChatCacheManager.instance.saveGroupRoom(
+          updatedRoom,
+          userId: ChatCacheBoxes.allGroupRoomsKey,
+        );
+      } else {
+        await ChatCacheManager.instance.saveDirectRoom(
+          updatedRoom,
+          userId: ChatCacheBoxes.allRoomsKey,
+        );
+      }
+    }
+
+    final config = FirebaseChatCore.instance.config;
+    const chunkSize = 400;
+    try {
+      for (var i = 0; i < updatedRooms.length; i += chunkSize) {
+        final batch = FirebaseFirestore.instance.batch();
+        final end = math.min(i + chunkSize, updatedRooms.length);
+        for (var j = i; j < end; j++) {
+          final room = updatedRooms[j];
+          final collection = room.isGroup
+              ? config.groupSessionRoomsCollection
+              : config.roomsCollection;
+          batch.update(
+            FirebaseFirestore.instance.collection(collection).doc(room.id),
+            {'metadata.adminLastReadAt': room.adminLastReadAt},
+          );
+        }
+        await batch.commit();
+      }
+    } catch (e) {
+      loggerObject.e('markAllMonitoredRoomsAsRead error: $e');
+    }
+
+    return updatedRooms.length;
   }
 
   types.Room? findRoomById(String roomId) {

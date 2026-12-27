@@ -38,6 +38,7 @@ class RoomsInitial extends AbstractState<List<types.Room>> {
   final RoomFilterType filterType;
   final List<types.Room> myRooms;
   final List<types.Room> othersRooms;
+  final int totalOthersUnreadCount;
 
   const RoomsInitial({
     required super.result,
@@ -49,6 +50,7 @@ class RoomsInitial extends AbstractState<List<types.Room>> {
     required this.othersRooms,
     this.search = '',
     this.filterType = RoomFilterType.all,
+    this.totalOthersUnreadCount = 0,
   });
 
   bool? get mRequest => request as bool?;
@@ -62,6 +64,7 @@ class RoomsInitial extends AbstractState<List<types.Room>> {
         filterType,
         myRooms,
         othersRooms,
+        totalOthersUnreadCount,
         if (request != null) request,
         if (stream != null) stream,
       ];
@@ -72,6 +75,7 @@ class RoomsInitial extends AbstractState<List<types.Room>> {
       myRooms: [],
       othersRooms: [],
       filterType: RoomFilterType.all,
+      totalOthersUnreadCount: 0,
       statuses: CubitStatuses.init,
     );
   }
@@ -86,7 +90,7 @@ class RoomsInitial extends AbstractState<List<types.Room>> {
   }
 
   int get othersUnreadCount {
-    return othersRooms.where((e) => e.isAdminUnread).length;
+    return totalOthersUnreadCount;
   }
 
   RoomsInitial copyWith({
@@ -97,6 +101,7 @@ class RoomsInitial extends AbstractState<List<types.Room>> {
     String? error,
     String? search,
     RoomFilterType? filterType,
+    int? totalOthersUnreadCount,
     bool? request,
     StreamSubscription? stream,
   }) {
@@ -106,6 +111,7 @@ class RoomsInitial extends AbstractState<List<types.Room>> {
       error: error ?? this.error,
       search: search ?? this.search,
       filterType: filterType ?? this.filterType,
+      totalOthersUnreadCount: totalOthersUnreadCount ?? this.totalOthersUnreadCount,
       request: request ?? this.request,
       myRooms: myRooms ?? this.myRooms,
       othersRooms: othersRooms ?? this.othersRooms,

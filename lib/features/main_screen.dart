@@ -408,6 +408,9 @@ class HomeScreenState extends State<HomeScreen> {
           cardColor: cardColor,
           textSub: textSub,
           accent: accent,
+          currentFilter: state.filterType,
+          unreadCount: state.unreadCount,
+          onFilterSelected: (filter) => context.read<RoomsCubit>().setFilter(filter),
         ),
         if (state.myRooms.isEmpty)
           Expanded(
@@ -522,142 +525,168 @@ class HomeScreenState extends State<HomeScreen> {
     Color accent,
   ) {
     if (state.loading) return MyStyle.loadingWidget();
-    if (state.othersRooms.isEmpty) {
-      return Center(
-        child: DrawableText(
-          text: 'لا توجد محادثات',
-          color: Colors.grey,
-          size: 15.sp,
-        ),
-      );
-    }
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final emptyText = switch (state.filterType) {
+      RoomFilterType.unread => 'لا توجد محادثات مراقبة غير مقروءة',
+      RoomFilterType.read => 'لا توجد محادثات مراقبة مقروءة',
+      _ => 'لا توجد محادثات',
+    };
 
     return Column(
       children: [
         _RoomsFilterChipsWidget(
-          isDark: Theme.of(context).brightness == Brightness.dark,
+          isDark: isDark,
           cardColor: cardColor,
+          borderColor: borderColor,
           textSub: textPrimary.withValues(alpha: 0.7),
           accent: accent,
-        ),
-        Expanded(
-          child: ListView.separated(
-            padding: EdgeInsets.fromLTRB(14.w, 6.h, 14.w, 108.h),
-      itemCount: state.othersRooms.length,
-      separatorBuilder: (_, _) => 8.verticalSpace,
-      itemBuilder: (context, index) {
-        final room = state.othersRooms[index];
-        final first = room.users.firstOrNull;
-        final last = room.users.lastOrNull;
-
-        return Material(
-          color: cardColor,
-          borderRadius: BorderRadius.circular(16.r),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () => context.read<OpenRoomCubit>().openRoomByRoom(room),
-            child: Container(
-              padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 11.h),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16.r),
-                border: Border.all(color: borderColor),
+          currentFilter: state.filterType,
+          unreadCount: state.othersUnreadCount,
+          onFilterSelected: (filter) => context.read<RoomsCubit>().setFilter(filter),
+          onMarkAllRead: () async {
+            final count = await context.read<RoomsCubit>().markAllMonitoredRoomsAsRead();
+            if (!context.mounted || count == 0) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: DrawableText(
+                  text: 'تم تحديد $count محادثة كمقروءة',
+                  color: Colors.white,
+                  size: 13.sp,
+                ),
+                behavior: SnackBarBehavior.floating,
               ),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 48.r,
-                    height: 48.r,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        Positioned(
-                          top: 0,
-                          right: 0,
-                          child: AppAvatar(
-                            name: first?.name ?? '',
-                            imageUrl: first?.imageUrl,
-                            size: 46.r,
-                            radius: 12,
-                          ),
-                        ),
-                        Positioned(
-                          bottom: -2,
-                          left: -2,
-                          child: AppAvatar(
-                            name: last?.name ?? '',
-                            imageUrl: last?.imageUrl,
-                            size: 20.r,
-                            radius: 6,
-                            borderColor: cardColor,
-                            borderWidth: 2,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  12.horizontalSpace,
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Row(
-                                children: [
-                                  Flexible(
-                                    child: DrawableText(
-                                      text: first?.name ?? '',
-                                      size: 13.sp,
-                                      fontWeight: FontWeight.w700,
-                                      color: textPrimary,
-                                      maxLines: 1,
-                                    ),
-                                  ),
-                                  Padding(
-                                    padding: EdgeInsets.symmetric(horizontal: 5.w),
-                                    child: ImageMultiType(
-                                      url: Icons.swap_horiz_rounded,
-                                      width: 14.r,
-                                      height: 14.r,
-                                      color: accent.withValues(alpha: 0.75),
-                                    ),
-                                  ),
-                                  Flexible(
-                                    child: DrawableText(
-                                      text: last?.name ?? '',
-                                      size: 13.sp,
-                                      fontWeight: FontWeight.w600,
-                                      color: textPrimary.withValues(alpha: 0.85),
-                                      maxLines: 1,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (room.updatedAt != null) ...[
-                              6.horizontalSpace,
-                              ChatTimestampWidget(timestamp: room.updatedAt),
-                            ],
-                          ],
-                        ),
-                        3.verticalSpace,
-                        if (room.lastMessages?.firstOrNull != null)
-                          room.lastMessages!.first.latestMessage(
-                            room,
-                            isRead: room.isAdminRead,
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
+            );
+          },
+        ),
+        if (state.othersRooms.isEmpty)
+          Expanded(
+            child: Center(
+              child: DrawableText(
+                text: emptyText,
+                color: Colors.grey,
+                size: 15.sp,
               ),
             ),
+          )
+        else
+          Expanded(
+            child: ListView.separated(
+              padding: EdgeInsets.fromLTRB(14.w, 6.h, 14.w, 108.h),
+              itemCount: state.othersRooms.length,
+              separatorBuilder: (_, _) => 8.verticalSpace,
+              itemBuilder: (context, index) {
+                final room = state.othersRooms[index];
+                final first = room.users.firstOrNull;
+                final last = room.users.lastOrNull;
+
+                return Material(
+                  color: cardColor,
+                  borderRadius: BorderRadius.circular(16.r),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => context.read<OpenRoomCubit>().openRoomByRoom(room),
+                    child: Container(
+                      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 11.h),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16.r),
+                        border: Border.all(color: borderColor),
+                      ),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 48.r,
+                            height: 48.r,
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                Positioned(
+                                  top: 0,
+                                  right: 0,
+                                  child: AppAvatar(
+                                    name: first?.name ?? '',
+                                    imageUrl: first?.imageUrl,
+                                    size: 46.r,
+                                    radius: 12,
+                                  ),
+                                ),
+                                Positioned(
+                                  bottom: -2,
+                                  left: -2,
+                                  child: AppAvatar(
+                                    name: last?.name ?? '',
+                                    imageUrl: last?.imageUrl,
+                                    size: 20.r,
+                                    radius: 6,
+                                    borderColor: cardColor,
+                                    borderWidth: 2,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          12.horizontalSpace,
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: Row(
+                                        children: [
+                                          Flexible(
+                                            child: DrawableText(
+                                              text: first?.name ?? '',
+                                              size: 13.sp,
+                                              fontWeight: FontWeight.w700,
+                                              color: textPrimary,
+                                              maxLines: 1,
+                                            ),
+                                          ),
+                                          Padding(
+                                            padding: EdgeInsets.symmetric(horizontal: 5.w),
+                                            child: ImageMultiType(
+                                              url: Icons.swap_horiz_rounded,
+                                              width: 14.r,
+                                              height: 14.r,
+                                              color: accent.withValues(alpha: 0.75),
+                                            ),
+                                          ),
+                                          Flexible(
+                                            child: DrawableText(
+                                              text: last?.name ?? '',
+                                              size: 13.sp,
+                                              fontWeight: FontWeight.w600,
+                                              color: textPrimary.withValues(alpha: 0.85),
+                                              maxLines: 1,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (room.updatedAt != null) ...[
+                                      6.horizontalSpace,
+                                      ChatTimestampWidget(timestamp: room.updatedAt),
+                                    ],
+                                  ],
+                                ),
+                                3.verticalSpace,
+                                if (room.lastMessages?.firstOrNull != null)
+                                  room.lastMessages!.first.latestMessage(
+                                    room,
+                                    isRead: room.isAdminRead,
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
           ),
-        );
-      },
-          ),
-        ),
       ],
     );
   }
@@ -671,105 +700,133 @@ class HomeScreenState extends State<HomeScreen> {
     Color accent,
   ) {
     if (state.loading) return MyStyle.loadingWidget();
-    if (state.result.isEmpty) {
-      return Center(
-        child: DrawableText(
-          text: 'لا توجد مجموعات جماعية',
-          color: Colors.grey,
-          size: 15.sp,
-        ),
-      );
-    }
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final emptyText = switch (state.filterType) {
+      RoomFilterType.unread => 'لا توجد مجموعات غير مقروءة',
+      RoomFilterType.read => 'لا توجد مجموعات مقروءة',
+      _ => 'لا توجد مجموعات جماعية',
+    };
 
     return Column(
       children: [
         _RoomsFilterChipsWidget(
-          isDark: Theme.of(context).brightness == Brightness.dark,
+          isDark: isDark,
           cardColor: cardColor,
+          borderColor: borderColor,
           textSub: textPrimary.withValues(alpha: 0.7),
           accent: accent,
-        ),
-        Expanded(
-          child: ListView.separated(
-            padding: EdgeInsets.fromLTRB(14.w, 6.h, 14.w, 108.h),
-      itemCount: state.result.length,
-      separatorBuilder: (_, _) => 8.verticalSpace,
-      itemBuilder: (context, index) {
-        final room = state.result[index];
-        final title = room.name?.isNotEmpty == true ? room.name! : 'مجموعة #${room.id}';
-
-        return Material(
-          color: cardColor,
-          borderRadius: BorderRadius.circular(16.r),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () => context.read<OpenRoomCubit>().openRoomByRoom(room),
-            child: Container(
-              padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 11.h),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16.r),
-                border: Border.all(color: borderColor),
+          currentFilter: state.filterType,
+          unreadCount: state.unreadCount,
+          onFilterSelected: (filter) =>
+              context.read<GroupSessionRoomsCubit>().setFilter(filter),
+          onMarkAllRead: () async {
+            final count =
+                await context.read<GroupSessionRoomsCubit>().markAllGroupRoomsAsRead();
+            if (!context.mounted || count == 0) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: DrawableText(
+                  text: 'تم تحديد $count مجموعة كمقروءة',
+                  color: Colors.white,
+                  size: 13.sp,
+                ),
+                behavior: SnackBarBehavior.floating,
               ),
-              child: Row(
-                children: [
-                  AppAvatar(
-                    name: title,
-                    imageUrl: room.imageUrl,
-                    size: 46.r,
-                  ),
-                  11.horizontalSpace,
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        DrawableText(
-                          text: title,
-                          size: 13.5.sp,
-                          fontWeight: FontWeight.bold,
-                          color: textPrimary,
-                          maxLines: 1,
-                        ),
-                        3.verticalSpace,
-                        if (room.lastMessages?.firstOrNull != null)
-                          room.lastMessages!.first.latestMessage(
-                            room,
-                            isRead: room.isAdminRead,
-                          ),
-                      ],
-                    ),
-                  ),
-                  8.horizontalSpace,
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Container(
-                        padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 2.h),
-                        decoration: BoxDecoration(
-                          color: accent.withValues(alpha: 0.14),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: DrawableText(
-                          text: '${room.users.length} عضو',
-                          size: 10.sp,
-                          fontWeight: FontWeight.bold,
-                          color: accent,
-                        ),
-                      ),
-                      if (room.updatedAt != null) ...[
-                        4.verticalSpace,
-                        ChatTimestampWidget(timestamp: room.updatedAt),
-                      ],
-                    ],
-                  ),
-                ],
+            );
+          },
+        ),
+        if (state.result.isEmpty)
+          Expanded(
+            child: Center(
+              child: DrawableText(
+                text: emptyText,
+                color: Colors.grey,
+                size: 15.sp,
               ),
             ),
+          )
+        else
+          Expanded(
+            child: ListView.separated(
+              padding: EdgeInsets.fromLTRB(14.w, 6.h, 14.w, 108.h),
+              itemCount: state.result.length,
+              separatorBuilder: (_, _) => 8.verticalSpace,
+              itemBuilder: (context, index) {
+                final room = state.result[index];
+                final title = room.name?.isNotEmpty == true ? room.name! : 'مجموعة #${room.id}';
+
+                return Material(
+                  color: cardColor,
+                  borderRadius: BorderRadius.circular(16.r),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => context.read<OpenRoomCubit>().openRoomByRoom(room),
+                    child: Container(
+                      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 11.h),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16.r),
+                        border: Border.all(color: borderColor),
+                      ),
+                      child: Row(
+                        children: [
+                          AppAvatar(
+                            name: title,
+                            imageUrl: room.imageUrl,
+                            size: 46.r,
+                          ),
+                          11.horizontalSpace,
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                DrawableText(
+                                  text: title,
+                                  size: 13.5.sp,
+                                  fontWeight: FontWeight.bold,
+                                  color: textPrimary,
+                                  maxLines: 1,
+                                ),
+                                3.verticalSpace,
+                                if (room.lastMessages?.firstOrNull != null)
+                                  room.lastMessages!.first.latestMessage(
+                                    room,
+                                    isRead: room.isAdminRead,
+                                  ),
+                              ],
+                            ),
+                          ),
+                          8.horizontalSpace,
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Container(
+                                padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 2.h),
+                                decoration: BoxDecoration(
+                                  color: accent.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: DrawableText(
+                                  text: '${room.users.length} عضو',
+                                  size: 10.sp,
+                                  fontWeight: FontWeight.bold,
+                                  color: accent,
+                                ),
+                              ),
+                              if (room.updatedAt != null) ...[
+                                4.verticalSpace,
+                                ChatTimestampWidget(timestamp: room.updatedAt),
+                              ],
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
           ),
-        );
-      },
-          ),
-        ),
       ],
     );
   }
@@ -797,12 +854,6 @@ class HomeScreenState extends State<HomeScreen> {
 
     return Column(
       children: [
-        _RoomsFilterChipsWidget(
-          isDark: Theme.of(context).brightness == Brightness.dark,
-          cardColor: cardColor,
-          textSub: textPrimary.withValues(alpha: 0.7),
-          accent: accent,
-        ),
         Expanded(
           child: ListView.separated(
             padding: EdgeInsets.fromLTRB(14.w, 6.h, 14.w, 108.h),
@@ -989,49 +1040,138 @@ class _RoomsFilterChipsWidget extends StatelessWidget {
     required this.cardColor,
     required this.textSub,
     required this.accent,
+    required this.currentFilter,
+    required this.unreadCount,
+    required this.onFilterSelected,
+    this.borderColor,
+    this.onMarkAllRead,
   });
 
   final bool isDark;
   final Color cardColor;
   final Color textSub;
   final Color accent;
+  final RoomFilterType currentFilter;
+  final int unreadCount;
+  final ValueChanged<RoomFilterType> onFilterSelected;
+  final Color? borderColor;
+  final VoidCallback? onMarkAllRead;
 
   @override
   Widget build(BuildContext context) {
-    return BlocBuilder<RoomsCubit, RoomsInitial>(
-      builder: (context, state) {
-        final currentFilter = state.filterType;
-        final unreadCount = state.unreadCount;
-        final unreadLabel = unreadCount > 0 ? 'غير المقروءة ($unreadCount)' : 'غير المقروءة';
+    final unreadLabel = unreadCount > 0 ? 'غير المقروءة ($unreadCount)' : 'غير المقروءة';
+    final effectiveBorder = borderColor ?? textSub.withValues(alpha: 0.18);
 
-        return Padding(
-          padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 4.h),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                _buildChip(
-                  label: 'الكل',
-                  isSelected: currentFilter == RoomFilterType.all,
-                  onTap: () => context.read<RoomsCubit>().setFilter(RoomFilterType.all),
-                ),
-                8.horizontalSpace,
-                _buildChip(
-                  label: unreadLabel,
-                  isSelected: currentFilter == RoomFilterType.unread,
-                  onTap: () => context.read<RoomsCubit>().setFilter(RoomFilterType.unread),
-                ),
-                8.horizontalSpace,
-                _buildChip(
-                  label: 'المقروءة',
-                  isSelected: currentFilter == RoomFilterType.read,
-                  onTap: () => context.read<RoomsCubit>().setFilter(RoomFilterType.read),
-                ),
-              ],
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 4.h),
+      child: Row(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _buildChip(
+                    label: 'الكل',
+                    isSelected: currentFilter == RoomFilterType.all,
+                    onTap: () => onFilterSelected(RoomFilterType.all),
+                  ),
+                  8.horizontalSpace,
+                  _buildChip(
+                    label: unreadLabel,
+                    isSelected: currentFilter == RoomFilterType.unread,
+                    onTap: () => onFilterSelected(RoomFilterType.unread),
+                  ),
+                  8.horizontalSpace,
+                  _buildChip(
+                    label: 'المقروءة',
+                    isSelected: currentFilter == RoomFilterType.read,
+                    onTap: () => onFilterSelected(RoomFilterType.read),
+                  ),
+                ],
+              ),
             ),
           ),
-        );
-      },
+          if (onMarkAllRead != null) ...[
+            8.horizontalSpace,
+            PopupMenuButton<String>(
+              tooltip: 'خيارات إضافية',
+              padding: EdgeInsets.zero,
+              color: cardColor,
+              elevation: 4,
+              position: PopupMenuPosition.under,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14.r),
+                side: BorderSide(color: effectiveBorder),
+              ),
+              onSelected: (value) {
+                if (value == 'mark_all_read') {
+                  onMarkAllRead?.call();
+                }
+              },
+              itemBuilder: (context) => [
+                PopupMenuItem<String>(
+                  value: 'mark_all_read',
+                  enabled: unreadCount > 0,
+                  height: 44.h,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ImageMultiType(
+                        url: Icons.done_all_rounded,
+                        width: 18.r,
+                        height: 18.r,
+                        color: unreadCount > 0 ? accent : textSub.withValues(alpha: 0.45),
+                      ),
+                      8.horizontalSpace,
+                      DrawableText(
+                        text: 'قراءة الكل',
+                        size: 13.sp,
+                        fontWeight: FontWeight.w600,
+                        color: unreadCount > 0
+                            ? Theme.of(context).colorScheme.onSurface
+                            : textSub.withValues(alpha: 0.5),
+                      ),
+                      if (unreadCount > 0) ...[
+                        8.horizontalSpace,
+                        Container(
+                          padding: EdgeInsets.symmetric(horizontal: 7.w, vertical: 1.5.h),
+                          decoration: BoxDecoration(
+                            color: accent.withValues(alpha: 0.14),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: DrawableText(
+                            text: '$unreadCount',
+                            size: 10.5.sp,
+                            fontWeight: FontWeight.bold,
+                            color: accent,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+              child: Container(
+                width: 34.r,
+                height: 34.r,
+                decoration: BoxDecoration(
+                  color: cardColor,
+                  borderRadius: BorderRadius.circular(12.r),
+                  border: Border.all(color: effectiveBorder),
+                ),
+                alignment: Alignment.center,
+                child: ImageMultiType(
+                  url: Icons.more_vert_rounded,
+                  width: 19.r,
+                  height: 19.r,
+                  color: unreadCount > 0 ? accent : textSub,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 
