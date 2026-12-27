@@ -108,7 +108,7 @@ packages:
   chat_lib:
     dependency: "direct main"
     description:
-      path: "../chat_lib"
+      path: "../../packages/chat_lib"
       relative: true
     source: path
     version: "0.0.1"

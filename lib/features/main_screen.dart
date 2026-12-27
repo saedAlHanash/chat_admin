@@ -643,12 +643,10 @@ class HomeScreenState extends State<HomeScreen> {
                         ),
                         3.verticalSpace,
                         if (room.lastMessages?.firstOrNull != null)
-                          room.isAdminUnread
-                              ? room.lastMessages!.first.latestMessage(room)
-                              : Opacity(
-                                  opacity: 0.65,
-                                  child: room.lastMessages!.first.latestMessage(room),
-                                ),
+                          room.lastMessages!.first.latestMessage(
+                            room,
+                            isRead: room.isAdminRead,
+                          ),
                       ],
                     ),
                   ),
@@ -733,12 +731,10 @@ class HomeScreenState extends State<HomeScreen> {
                         ),
                         3.verticalSpace,
                         if (room.lastMessages?.firstOrNull != null)
-                          room.isAdminUnread
-                              ? room.lastMessages!.first.latestMessage(room)
-                              : Opacity(
-                                  opacity: 0.65,
-                                  child: room.lastMessages!.first.latestMessage(room),
-                                ),
+                          room.lastMessages!.first.latestMessage(
+                            room,
+                            isRead: room.isAdminRead,
+                          ),
                       ],
                     ),
                   ),

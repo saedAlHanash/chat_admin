@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:chat_lib/chat_lib.dart';
 import 'package:chat_lib/chat_lib.dart' as types;
@@ -126,12 +127,34 @@ class RoomsCubit extends MCubit<RoomsInitial> {
   /// if the room is already read by the admin.
   Future<void> markMonitoredRoomAsRead(types.Room room) async {
     if (room.isSupport || !room.isAdminUnread) return;
-    final now = DateTime.now().millisecondsSinceEpoch;
+    final readAt = math.max(DateTime.now().millisecondsSinceEpoch, room.lastActivityAt);
+    final updatedMetadata = Map<String, dynamic>.from(room.metadata ?? {});
+    updatedMetadata['adminLastReadAt'] = readAt;
+    final updatedRoom = room.copyWith(metadata: updatedMetadata);
+
+    updateRoom(updatedRoom);
+    if (updatedRoom.isGroup) {
+      await ChatCacheManager.instance.saveGroupRoom(
+        updatedRoom,
+        userId: ChatCacheBoxes.allGroupRoomsKey,
+      );
+    } else {
+      await ChatCacheManager.instance.saveDirectRoom(
+        updatedRoom,
+        userId: ChatCacheBoxes.allRoomsKey,
+      );
+    }
+
+    final config = FirebaseChatCore.instance.config;
+    final collection = updatedRoom.isGroup
+        ? config.groupSessionRoomsCollection
+        : config.roomsCollection;
+
     try {
       await FirebaseFirestore.instance
-          .collection(FirebaseChatCore.instance.config.roomsCollectionName)
+          .collection(collection)
           .doc(room.id)
-          .update({'metadata.adminLastReadAt': now});
+          .update({'metadata.adminLastReadAt': readAt});
     } catch (e) {
       loggerObject.e('markMonitoredRoomAsRead error: ${room.id} - $e');
     }

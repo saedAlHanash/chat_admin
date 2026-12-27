@@ -281,8 +281,8 @@ extension ScrollMax on ScrollController {
 }
 
 extension MessageH on types.Message {
-  Widget latestMessage(types.Room room) {
-    final isRead = room.isRead;
+  Widget latestMessage(types.Room room, {bool? isRead}) {
+    final readState = isRead ?? room.isRead;
     String message = '';
     dynamic icon;
 
@@ -307,11 +307,11 @@ extension MessageH on types.Message {
       matchParent: true,
       maxLines: 1,
       size: 12.0.sp,
-      color: isRead ? Colors.grey : AppColorManager.mainColor,
-      //fontFamily: isRead ? null : FontManager.cairoBold.name,
+      color: readState ? Colors.grey : AppColorManager.mainColor,
+      //fontFamily: readState ? null : FontManager.cairoBold.name,
       drawablePadding: 3.0.w,
       drawableStart: ImageMultiType(
-        color: isRead ? Colors.grey : AppColorManager.threadColor,
+        color: readState ? Colors.grey : AppColorManager.threadColor,
         url: icon,
         height: 12.0.r,
         width: 12.0.r,
